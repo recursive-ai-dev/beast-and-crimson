@@ -4,24 +4,38 @@ Date: 2026-11-28
 
 ---
 
-Loading Sanctuary & First-Launch Awakening Overhaul
+Loading Sanctuary & First-Launch Awakening
 
-The opening loading screen and first-launch transition have been rebuilt into a dark-fantasy sanctuary:
+The opening loading screen has been rebuilt from the ground up so your first moments in the game match the dark-fantasy tone of the story intro and main menu:
 
-- Added the full Beast & Crimson: Tribes title lockup above a layered crimson sanctuary backdrop featuring a horned Beast Deity silhouette, carved tribal monoliths, war spears, drifting mist, and rising sky embers.
+- The screen now opens in a mist-shrouded crimson sanctuary crowned with the full Beast & Crimson: Tribes title lockup, a horned Beast Deity silhouette, carved tribal monoliths, war spears, and drifting sky embers.
 
-- Replaced the placeholder brazier with a counter-rotating gold and crimson runic astrolabe framing a detailed 72x84 pixel-art tripod cauldron whose coals, runes, and flames intensify as assets load.
+- At the center, a counter-rotating gold and crimson runic astrolabe frames a 72x84 pixel-art iron cauldron brazier whose coals, rune slits, and rising flames burn brighter as the game loads.
 
-- Upgraded the progress bar to a forged runic vessel with a triple beast-claw spearhead, live percentage and stage status, a bronze-spindled Elder's Counsel scroll with crossfading tips, and a ceremonial awakening seal on first launch.
+- Progress now fills a forged iron-and-gold runic vessel led by a triple beast-claw spearhead with live stage status and percentage readouts, above a bronze-spindled Elder's Counsel scroll with crossfading gameplay tips.
+
+- On a fresh launch, completing the load reveals a glowing ceremonial seal ("Touch or press any key to begin") that flares the brazier and sounds a ritual awakening horn and chime as you step into the story.
 
 ---
 
-Audio Design, Intro Scoring & Biome-Reactive Battle Ambience
+Biome-Reactive Battle Ambience & Upgraded Sound Design
 
-- Added a warm sanctuary hearth ambience during loading (heard immediately on desktop launch or early gesture) and a ceremonial awakening horn/chime cue when entering the story.
+Audio across menus, story scenes, and combat has been expanded and warmed up:
 
-- Added eight stage-biome battle ambiences (Bloodwood canopy breeze, Obsidian magma fissures, Sanguine mire drips, Abyssal surf, Iron Fortress furnace, Shadow Peaks blizzard gale, Bone-Sand wind, and Spirit Vale spectral choir), shifting dynamically across Endless Mode waves.
+- Desktop launches and early taps now wake a deep sanctuary hearth drone and soft ember crackle right on the loading screen instead of waiting in silence.
 
-- Upgraded UI and combat Web Audio cues to warmer multi-oscillator and filtered-noise layers, scored all six intro story shots with bespoke cues (march, plunge, thunder, drums, citadel horn, and rebellion chord), and polished the etched intro letterbox and woven rune-curtain transition.
+- Battles now feature eight stage-biome environmental soundscapes that match the field you are fighting on: rustling Bloodwood canopy wind and chimes, seething Obsidian magma vents, Sanguine marsh mire drips, rolling Abyssal surf, Iron Fortress furnace roar and distant anvils, howling Shadow Peaks blizzard gales, scouring Bone-Sand winds, and haunting spectral harmonies at the Collector's Throne. In Endless Mode, the ambience shifts automatically as each wave moves into a new biome.
+
+- All six shots of the opening story sequence are now scored with bespoke audio cues (collector war-march, dark river plunge, storm thunder, gathering war-drums, citadel brass horn, and a rising rebellion chord on the title card), and UI/combat sound effects have been rebuilt with warmer multi-layered percussion, chimes, and filtered noise.
+
+---
+
+Intro Letterbox, Curtain Transitions & Offline Polish
+
+- The opening cutscene letterbox now carries faint etched runic detailing ("The Chronicle of Ash") with cleaner skip-hint alignment along the top bar.
+
+- Screen transitions now sweep a richer woven crimson-and-gold rune tapestry across the viewport accompanied by a double war-drum and banner whoosh (with a gentle runic chime preserved when Reduced Motion is enabled).
+
+- Hosted web builds now pre-cache the bundled WOFF fonts and painted menu backdrops in the offline service worker so the upgraded opening presentation loads cleanly even without a connection.
 
 Available on itch.io (Web HTML5 + Linux AppImage) and GitHub Releases (.AppImage, .deb, .rpm).
