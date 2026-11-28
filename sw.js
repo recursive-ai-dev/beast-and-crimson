@@ -1,7 +1,7 @@
 /* Offline cache for hosted web builds (ignored on file:// and desktop shells). */
 "use strict";
 
-const CACHE_NAME = "beast-and-crimson-v0.11.0";
+const CACHE_NAME = "beast-and-crimson-v0.11.1";
 const CORE_SHELL = [
   "./",
   "./index.html",
@@ -9,6 +9,13 @@ const CORE_SHELL = [
   "./manifest.webmanifest",
   "./assets/manifest.js",
   "./assets/art/crest.png",
+  "./assets/art/menu-offense.png",
+  "./assets/art/menu-defense.png",
+  "./assets/art/menu-greed.png",
+  "./assets/fonts/CinzelDecorative-Bold.woff",
+  "./assets/fonts/Cinzel-Variable.woff",
+  "./assets/fonts/EBGaramond-Variable.woff",
+  "./assets/fonts/EBGaramond-Italic-Variable.woff",
   "./src/errors.js",
   "./src/data.js",
   "./src/core.js",

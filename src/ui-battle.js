@@ -288,6 +288,7 @@
       },
     });
     BC.currentBattle = battle;
+    BC.audio?.sync();
     renderGuide(battle);
     battle.onHud(battle, true);
     keyHandler = (e) => {

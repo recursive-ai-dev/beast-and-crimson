@@ -284,18 +284,18 @@
   // `sfx` names a BC.sfx cue, `music` brings the menu theme in under the scene,
   // `card` shows the three-tribe title card.
   const INTRO = [
-    { at: 0, dur: 4, voice: "Collectors came at the end of the harvest.", text: "The crown's *tax collectors* came at the end of the harvest." },
-    { at: 4, dur: 4, voice: "They drowned the ones who could not pay.", text: "They drowned the ones who could not pay, your *expecting wife* among them." },
+    { at: 0, dur: 4, sfx: "march", voice: "Collectors came at the end of the harvest.", text: "The crown's *tax collectors* came at the end of the harvest." },
+    { at: 4, dur: 4, sfx: "plunge", voice: "They drowned the ones who could not pay.", text: "They drowned the ones who could not pay, your *expecting wife* among them." },
     { at: 8, dur: 4, sfx: "thunder", voice: "The river kept everything.", text: "You buried *nothing*. The river kept *everything*." },
     { at: 12, dur: 4.5, sfx: "drums", music: true, voice: "Now the tribes gather.", text: "Now the tribes *gather* behind you: village by village, town by town, city by city." },
-    { at: 16.5, dur: 4.5, voice: "The common folk against the crown.", text: "The common folk against the crown, and the *Collector King* who wears it." },
-    { at: 21, dur: 4, card: true, voice: "Three tribes. One rebellion.", text: "Three tribes. One *rebellion*." },
+    { at: 16.5, dur: 4.5, sfx: "horn", voice: "The common folk against the crown.", text: "The common folk against the crown, and the *Collector King* who wears it." },
+    { at: 21, dur: 4, card: true, sfx: "chord", voice: "Three tribes. One rebellion.", text: "Three tribes. One *rebellion*." },
   ];
   // The short cut for players back after a long gap: three beats, no narration. `shot` picks the scene.
   const INTRO_RECAP = [
     { at: 0, dur: 1.8, shot: 2, sfx: "thunder", text: "The river kept *everything*." },
     { at: 1.8, dur: 1.8, shot: 3, sfx: "drums", music: true, text: "The tribes *gather* against the crown." },
-    { at: 3.6, dur: 2, shot: 5, card: true, text: "Three tribes. One *rebellion*." },
+    { at: 3.6, dur: 2, shot: 5, card: true, sfx: "chord", text: "Three tribes. One *rebellion*." },
   ];
   const STORY = INTRO.map(beat => beat.text);
 

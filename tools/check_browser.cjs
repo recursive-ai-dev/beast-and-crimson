@@ -300,24 +300,6 @@ async function main() {
     assert.equal(await page.evaluate(() => BC.lineup("greed").length), 5);
     await page.click(".warband-btn"); await screen("warband");
     assert.deepEqual(await page.evaluate(() => BC.save.burns), []);
-    await page.evaluate(() => { localStorage.setItem("bc-tribes-save-v1", "{broken"); localStorage.removeItem("bc-tribes-save-v1.backup"); });
-    await page.reload({ waitUntil: "networkidle0" });
-    // First run with sound on: loading waits for one gesture so the soundtrack can start.
-    await page.waitForSelector("#loading .begin-prompt:not(.hidden)");
-    await page.keyboard.press("Enter"); await screen("intro");
-    await page.mouse.move(0, 0);
-    const skip = await page.$("#intro .skip"), box = await skip.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down(); await new Promise(r => setTimeout(r, 1100)); await page.mouse.up();   // hold to skip
-    await screen("menu");
-    assert.equal(await page.$eval("#menu .start-btn", el => el.disabled), true);
-    assert.deepEqual(await page.evaluate(() => BC.save.progress), { offense: 0, defense: 0, greed: 0 });
-    // Storage failures are visible without blocking play.
-    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error("Blocked storage"); }; });
-    await page.click('.slab[data-id="greed"]');
-    assert.equal(await page.evaluate(() => BC.saveStatus), "unavailable");
-    assert.match(await page.$eval("#menu .save-status", el => el.textContent), /Saving unavailable/);
-    await page.click("#menu .start-btn"); await screen("campaign");
     // Accessibility & HUD DOM-efficiency checks across active screens.
     const checkA11y = async (label) => {
       const issues = await page.evaluate(() => {
@@ -337,6 +319,35 @@ async function main() {
       });
       assert.deepEqual(issues, [], `Accessibility issues on ${label}: ${issues.join("; ")}`);
     };
+    await page.evaluate(() => { localStorage.setItem("bc-tribes-save-v1", "{broken"); localStorage.removeItem("bc-tribes-save-v1.backup"); });
+    await page.reload({ waitUntil: "networkidle0" });
+    // First run with sound on: loading waits for one gesture so the soundtrack can start.
+    await page.waitForSelector("#loading .begin-prompt:not(.hidden)");
+    await checkA11y("loading");
+    for (const [w, h] of [[1280, 720], [568, 320], [320, 568]]) {
+      await page.setViewport({ width: w, height: h });
+      await inBounds("#loading .load-header", true);
+      await inBounds("#loading .begin-prompt", true);
+      await inBounds("#loading .tip", true);
+      await screenshot(`loading-awaiting-${w}x${h}`);
+    }
+    await page.setViewport({ width: 1280, height: 720 });
+    await page.keyboard.press("Enter"); await screen("intro");
+    await checkA11y("intro");
+    await screenshot("intro-desktop");
+    await page.mouse.move(0, 0);
+    const skip = await page.$("#intro .skip"), box = await skip.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down(); await new Promise(r => setTimeout(r, 1100)); await page.mouse.up();   // hold to skip
+    await screen("menu");
+    assert.equal(await page.$eval("#menu .start-btn", el => el.disabled), true);
+    assert.deepEqual(await page.evaluate(() => BC.save.progress), { offense: 0, defense: 0, greed: 0 });
+    // Storage failures are visible without blocking play.
+    await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error("Blocked storage"); }; });
+    await page.click('.slab[data-id="greed"]');
+    assert.equal(await page.evaluate(() => BC.saveStatus), "unavailable");
+    assert.match(await page.$eval("#menu .save-status", el => el.textContent), /Saving unavailable/);
+    await page.click("#menu .start-btn"); await screen("campaign");
     await checkA11y("campaign");
     await page.click(".mission"); await checkA11y("briefing");
     await page.click(".brief .btns button:last-child"); await screen("battle");

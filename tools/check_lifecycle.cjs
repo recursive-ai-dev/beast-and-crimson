@@ -123,7 +123,12 @@ const audio = {
   createOscillator() { const n = node(); sources.push(n); return n; },
 };
 BC.audio = { context: () => audio, output: node, duckNarration: noop };
-BC.ambience("offense"); BC.ambience("defense");
+for (const cue of Object.keys(BC.sfx)) BC.sfx[cue]();
+assert.ok(sources.length > 0 && sources.every(n => n.stopped), "All SFX sources schedule a bounded stop");
+sources.length = 0;
+for (const key of ["loading", "intro", "offense", "defense", "greed", "battle:canopy", "battle:lava", "battle:marsh", "battle:tide", "battle:fort", "battle:blizzard", "battle:sandstorm", "battle:throne"]) {
+  BC.ambience(key);
+}
 assert.ok(timers.size > 0, "Scene change retains a normal fade");
 BC.ambience(null, true);
 assert.equal(timers.size, 0, "Hiding must also flush older fading ambience");

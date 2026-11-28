@@ -119,10 +119,11 @@
       screen.scrollTop = 0; screen.scrollLeft = 0;
       screen.focus({ preventScroll: true });
     };
-    if (!transition || BC.reducedMotion) return swap();
+    if (!transition) return swap();
+    if (BC.reducedMotion) { (BC.sfx.curtainSoft || BC.sfx.click)?.(); return swap(); }
     transitioning = true;
     const c = $("#curtain");
-    BC.sfx.drums();
+    (BC.sfx.curtain || BC.sfx.drums)();
     c.className = "sweep-in";
     setTimeout(() => {
       swap();
@@ -156,7 +157,7 @@
     r.setProperty("--tribe-bg", t.colors.bg);
     r.setProperty("--tribe-art", `url(assets/art/menu-${tribe}.png)`);
     document.body.dataset.tribe = tribe;
-    BC.ambience(tribe);
+    if (BC.audio) BC.audio.sync(); else BC.ambience(tribe);
   }
 
   function confirmBox(text) {

@@ -8,74 +8,175 @@
   const RECAP_AFTER = 7 * 24 * 3600 * 1000;   // absence after which the story recap plays on launch
   const LOAD_MIN_FIRST = 2600, LOAD_MIN_RETURN = 600;   // ms the screen stays up, so it is seen rather than flashed
 
-  // A pixel brazier that burns brighter as the loading bar fills.
-  function drawBrazier(g, t, p) {
-    g.clearRect(0, 0, 48, 56);
-    g.fillStyle = "#1a1210"; g.fillRect(19, 44, 10, 8); g.fillRect(13, 51, 22, 5);
-    for (let y = 0; y < 8; y++) { const w = 14 + y * 2; g.fillStyle = y === 0 ? "#DAA520" : y < 3 ? "#4a3220" : "#2a1c12"; g.fillRect(24 - w / 2, 36 + y, w, 1); }
-    const coals = ["#ff4500", "#ff8a1f", "#8B0000"];
-    for (let i = 0; i < 9; i++) { g.fillStyle = coals[i % 3]; g.globalAlpha = 0.45 + 0.55 * p * (0.6 + 0.4 * Math.sin(t * 4 + i)); g.fillRect(17 + i * 1.6 | 0, 35, 2, 1); }
+  // A carved dark-iron ritual brazier & rising embers that ignite as the loading bar fills.
+  function drawBrazier(g, t, p, flare = 0) {
+    const W = 72, H = 84, cx = 36;
+    g.clearRect(0, 0, W, H);
+    const boost = Math.min(1, p + flare * 0.6);
+    // Warm radial hearth halo behind the cauldron
+    const halo = g.createRadialGradient(cx, 44, 2, cx, 44, 34);
+    halo.addColorStop(0, `rgba(255,115,35,${(0.14 + 0.44 * boost + flare * 0.3).toFixed(3)})`);
+    halo.addColorStop(0.55, `rgba(190,28,12,${(0.08 + 0.22 * boost).toFixed(3)})`);
+    halo.addColorStop(1, "rgba(120,10,6,0)");
+    g.fillStyle = halo;
+    g.fillRect(0, 8, W, 72);
+
+    // Forged iron tripod legs & stepped stone plinth
+    g.fillStyle = "#160d0b";
+    g.fillRect(18, 75, 36, 5);
+    g.fillRect(22, 71, 28, 4);
+    g.fillStyle = "#2b1b15";
+    g.fillRect(20, 75, 32, 1);
+    g.fillStyle = "#1d1210";
+    g.fillRect(24, 62, 4, 10);
+    g.fillRect(44, 62, 4, 10);
+    g.fillRect(34, 63, 4, 9);
+
+    // Carved cauldron bowl with gold rim & glowing rune slits
+    for (let y = 0; y < 13; y++) {
+      const w = 44 - Math.round(y * 1.6);
+      const x0 = Math.round(cx - w / 2);
+      g.fillStyle = y === 0 ? "#e6be5a" : y === 1 ? "#8b6320" : y < 5 ? "#3a251c" : "#221511";
+      g.fillRect(x0, 51 + y, w, 1);
+      if (y === 0) {
+        g.fillStyle = "#fff1b8";
+        g.fillRect(x0 + 6, 51, w - 12, 1);
+      }
+    }
+    // Horned handles on cauldron sides
+    g.fillStyle = "#6e4e1e";
+    g.fillRect(11, 50, 3, 4); g.fillRect(10, 48, 2, 3);
+    g.fillRect(58, 50, 3, 4); g.fillRect(60, 48, 2, 3);
+    // Glowing rune marks on the iron belly
+    const runeGlow = 0.25 + 0.75 * boost;
+    g.fillStyle = `rgba(255,110,36,${runeGlow.toFixed(3)})`;
+    g.fillRect(27, 56, 2, 4); g.fillRect(35, 55, 2, 5); g.fillRect(43, 56, 2, 4);
+
+    // Bed of pulsing crimson-gold coals
+    const coals = ["#ff4500", "#ff9f2e", "#b81414", "#ffd97d"];
+    for (let i = 0; i < 15; i++) {
+      const pulse = 0.45 + 0.55 * boost * (0.62 + 0.38 * Math.sin(t * 5.2 + i * 1.4));
+      g.fillStyle = coals[i % coals.length];
+      g.globalAlpha = Math.min(1, pulse + flare * 0.4);
+      g.fillRect(18 + Math.round(i * 2.4), 49 + (i % 2), 3, 2);
+    }
     g.globalAlpha = 1;
-    const count = 8 + Math.round(p * 46), height = 5 + p * 26, size = 2 + p * 3;
+
+    // Multi-layered pixel flames + rising sparks
+    const count = 14 + Math.round(boost * 54) + Math.round(flare * 26);
+    const height = 8 + boost * 34 + flare * 10;
+    const size = 2.4 + boost * 3.8 + flare * 1.4;
     for (let i = 0; i < count; i++) {
-      const hh = (t * 0.9 + i * 0.173) % 1, sway = Math.sin(i * 12.9 + t * 3) * (5 + p * 3) * hh;
-      const r = Math.max(1, Math.round((1 - hh) * size));
-      const rgb = hh < 0.3 ? "255,236,140" : hh < 0.65 ? "255,130,30" : "200,30,10";
-      g.fillStyle = `rgba(${rgb},${(1 - hh) * (0.35 + p * 0.65)})`;
-      g.fillRect(Math.round(24 + sway - r / 2), Math.round(35 - hh * height), r, r);
+      const hh = (t * 1.05 + i * 0.137) % 1;
+      const spread = (i % 7 - 3) * (1.8 - hh * 1.1);
+      const sway = Math.sin(i * 9.7 + t * 3.6) * (4.5 + boost * 3.5) * hh;
+      const r = Math.max(1, Math.round((1 - hh * 0.88) * size));
+      const rgb = hh < 0.24 ? "255,246,190" : hh < 0.56 ? "255,152,38" : hh < 0.82 ? "228,48,16" : "138,14,18";
+      const alpha = (1 - hh) * (0.38 + boost * 0.62);
+      g.fillStyle = `rgba(${rgb},${Math.min(1, alpha).toFixed(3)})`;
+      g.fillRect(Math.round(cx + spread + sway - r / 2), Math.round(49 - hh * height), r, r);
     }
   }
 
   function boot() {
-    const tip = $("#loading .tip"), screen = $("#loading"), bar = $("#loading .progress");
+    const tip = $("#loading .tip"), tipBody = $("#loading .tip-body") || tip;
+    const screen = $("#loading"), bar = $("#loading .progress"), pctEl = $("#loading .load-pct");
     const stageText = $("#loading .load-stage"), prompt = $("#loading .begin-prompt"), emblem = $("#loading .emblem");
     const g = $("#loading .brazier").getContext("2d");
+    const skyCv = $("#loading .load-sky"), skyG = skyCv ? skyCv.getContext("2d") : null;
+    const skyMotes = Array.from({ length: 52 }, (_, i) => ({
+      x: (i * 73) % 480, y: (i * 47) % 270,
+      vx: ((i % 5) - 2) * 3.2, vy: -8 - (i % 7) * 4.5,
+      s: i % 4 === 0 ? 2 : 1, warm: i % 3 !== 0, p: i * 0.9,
+    }));
+    const setTip = (text, fade = false) => {
+      if (!fade || BC.reducedMotion) { tipBody.textContent = text; return; }
+      tip.classList.add("fading");
+      setTimeout(() => { tipBody.textContent = text; tip.classList.remove("fading"); }, 220);
+    };
     const tips = BC.TIPS.map(text => [Math.random(), text]).sort((x, y) => x[0] - y[0]).map(x => x[1]);
-    let ti = 0, real = 0, shown = 0, loaded = false, failed = false, raf, last = performance.now();
+    let ti = 0, real = 0, shown = 0, loaded = false, failed = false, settled = false, igniteT = 0, igniting = false, raf, last = performance.now();
     // Players back after a long gap get the short recap before the menu.
     const away = S().seenIntro && S().lastPlayed > 0 && Date.now() - S().lastPlayed > RECAP_AFTER;
     S().lastPlayed = Date.now(); BC.persist();
     const started = last, minimum = S().seenIntro ? LOAD_MIN_RETURN : LOAD_MIN_FIRST;
-    tip.textContent = tips[0];
-    const tipTimer = setInterval(() => { ti = (ti + 1) % tips.length; tip.textContent = tips[ti]; }, 3200);
+    setTip(tips[0], false);
+    const tipTimer = setInterval(() => { ti = (ti + 1) % tips.length; setTip(tips[ti], true); }, 3400);
+
+    const drawSky = (t, p, flare) => {
+      if (!skyG) return;
+      const W = 480, H = 270;
+      skyG.clearRect(0, 0, W, H);
+      const glowA = 0.14 + 0.24 * p + flare * 0.28;
+      const grd = skyG.createRadialGradient(W / 2, H * 0.46, 8, W / 2, H * 0.5, 220);
+      grd.addColorStop(0, `rgba(210,38,18,${glowA.toFixed(3)})`);
+      grd.addColorStop(0.55, `rgba(92,10,12,${(glowA * 0.55).toFixed(3)})`);
+      grd.addColorStop(1, "rgba(0,0,0,0)");
+      skyG.fillStyle = grd;
+      skyG.fillRect(0, 0, W, H);
+      if (BC.reducedMotion) return;
+      for (const m of skyMotes) {
+        const y = ((m.y + t * m.vy) % H + H) % H;
+        const x = ((m.x + t * m.vx + Math.sin(t * 1.4 + m.p) * 6) % W + W) % W;
+        const edge = Math.sin((y / H) * Math.PI);
+        const a = edge * (0.2 + 0.55 * p + flare * 0.35);
+        skyG.fillStyle = m.warm ? `rgba(255,150,55,${a.toFixed(3)})` : `rgba(218,185,130,${(a * 0.65).toFixed(3)})`;
+        skyG.fillRect(x | 0, y | 0, m.s, m.s);
+      }
+    };
 
     // First-run players tap once so the soundtrack is allowed to play from the start.
     const awaitGesture = () => new Promise(resolve => {
       const { sound, masterVolume } = S().settings;
-      if (S().seenIntro || !sound || !masterVolume || BC.audio.isUnlocked()) return resolve();
+      if (S().seenIntro || !sound || !masterVolume || BC.audio.isUnlocked()) return resolve(false);
       screen.classList.add("awaiting");
       prompt.classList.remove("hidden");
       const go = (e) => {
         if (e.type === "keydown" && ["Shift", "Control", "Alt", "Meta", "Tab"].includes(e.key)) return;
         removeEventListener("pointerdown", go, true); removeEventListener("keydown", go, true);
         prompt.classList.add("hidden"); screen.classList.remove("awaiting");
-        resolve();
+        screen.classList.add("igniting");
+        igniting = true;
+        BC.sfx.awaken?.();
+        resolve(true);
       };
       addEventListener("pointerdown", go, true); addEventListener("keydown", go, true);
     });
 
     const frame = (now) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      if (igniting) igniteT = Math.min(1, igniteT + dt * 3.2);
       // The bar follows real loading but never outruns the minimum display time.
       const target = Math.min(real, (now - started) / minimum);
       shown += (target - shown) * Math.min(1, dt * 7);
       if (target >= 1 && shown > 0.995) shown = 1;
       const pct = Math.round(shown * 100);
       $(".progress-fill", screen).style.width = pct + "%";
-      $(".claw", screen).style.left = `calc(${pct}% - 11px)`;
+      $(".claw", screen).style.left = `${pct}%`;
       bar.setAttribute("aria-valuenow", pct);
+      if (pctEl) pctEl.textContent = pct + "%";
+      screen.style.setProperty("--p", shown.toFixed(3));
       emblem.style.setProperty("--p", shown.toFixed(3));
-      stageText.textContent = LOAD_STAGES.filter(([from]) => shown >= from).at(-1)[1] + "…";
-      drawBrazier(g, BC.reducedMotion ? 0 : (now - started) / 1000, shown);
-      if (shown >= 1 && loaded) { finish(); return; }
-      if (!failed) raf = requestAnimationFrame(frame);
+      if (!settled) stageText.textContent = LOAD_STAGES.filter(([from]) => shown >= from).at(-1)[1] + "…";
+      const animT = BC.reducedMotion ? 0 : (now - started) / 1000;
+      const flare = igniting ? Math.sin(igniteT * Math.PI * 0.85) : 0;
+      drawSky(animT, shown, flare);
+      drawBrazier(g, animT, shown, flare);
+      if (shown >= 1 && loaded && !settled) { settled = true; finish(); }
+      if (!failed && document.body.dataset.screen !== "menu" && document.body.dataset.screen !== "intro") {
+        raf = requestAnimationFrame(frame);
+      }
     };
     const finish = async () => {
-      stageText.textContent = "";
-      await awaitGesture();
+      stageText.textContent = S().seenIntro ? "Ready" : "The rebellion awaits";
+      const woke = await awaitGesture();
       clearInterval(tipTimer);
       state.introRecap = away;
-      setTimeout(() => show(S().seenIntro && !away ? "menu" : "intro", true), 350);
+      setTimeout(() => {
+        cancelAnimationFrame(raf);
+        screen.classList.remove("igniting");
+        show(S().seenIntro && !away ? "menu" : "intro", true);
+      }, woke ? 420 : 320);
     };
     Promise.all([BC.loadAssets((p) => { real = p; }), S().seenIntro && !away ? null : BC.loadIntroArt()]).then(() => {
       loaded = true; real = 1;
@@ -85,7 +186,7 @@
       cancelAnimationFrame(raf);
       clearInterval(tipTimer);
       stageText.textContent = "Loading halted";
-      tip.textContent = "Could not load game assets: " + String(err.message || err);
+      setTip("Could not load game assets: " + String(err.message || err), false);
     });
     raf = requestAnimationFrame(frame);
   }

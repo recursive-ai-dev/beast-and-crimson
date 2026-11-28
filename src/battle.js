@@ -295,6 +295,7 @@
       }
       this.toast(`Wave ${this.wave}: ${st.name}!`);
       BC.sfx.drums();
+      BC.audio?.sync?.();
     }
 
     updateHazard(dt) {

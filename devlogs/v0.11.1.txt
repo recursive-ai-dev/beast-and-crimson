@@ -1,0 +1,27 @@
+Beast and Crimson - v0.11.1 Devlog
+
+Date: 2026-11-28
+
+---
+
+Loading Sanctuary & First-Launch Awakening Overhaul
+
+The opening loading screen and first-launch transition have been rebuilt into a dark-fantasy sanctuary:
+
+- Added the full Beast & Crimson: Tribes title lockup above a layered crimson sanctuary backdrop featuring a horned Beast Deity silhouette, carved tribal monoliths, war spears, drifting mist, and rising sky embers.
+
+- Replaced the placeholder brazier with a counter-rotating gold and crimson runic astrolabe framing a detailed 72x84 pixel-art tripod cauldron whose coals, runes, and flames intensify as assets load.
+
+- Upgraded the progress bar to a forged runic vessel with a triple beast-claw spearhead, live percentage and stage status, a bronze-spindled Elder's Counsel scroll with crossfading tips, and a ceremonial awakening seal on first launch.
+
+---
+
+Audio Design, Intro Scoring & Biome-Reactive Battle Ambience
+
+- Added a warm sanctuary hearth ambience during loading (heard immediately on desktop launch or early gesture) and a ceremonial awakening horn/chime cue when entering the story.
+
+- Added eight stage-biome battle ambiences (Bloodwood canopy breeze, Obsidian magma fissures, Sanguine mire drips, Abyssal surf, Iron Fortress furnace, Shadow Peaks blizzard gale, Bone-Sand wind, and Spirit Vale spectral choir), shifting dynamically across Endless Mode waves.
+
+- Upgraded UI and combat Web Audio cues to warmer multi-oscillator and filtered-noise layers, scored all six intro story shots with bespoke cues (march, plunge, thunder, drums, citadel horn, and rebellion chord), and polished the etched intro letterbox and woven rune-curtain transition.
+
+Available on itch.io (Web HTML5 + Linux AppImage) and GitHub Releases (.AppImage, .deb, .rpm).

@@ -196,6 +196,13 @@
     });
   }
 
+  function battleAmbience() {
+    const st = BC.currentBattle?.stage;
+    if (st?.boss) return "battle:throne";
+    if (st?.hazard?.id) return "battle:" + st.hazard.id;
+    return BC.save.tribe || "offense";
+  }
+
   function sync() {
     const a = context();
     if (a && a.state !== "running" && !resuming) {
@@ -205,7 +212,12 @@
     mix(hidden() ? 0 : MIX_FADE);
     syncMusic();
     if (!audible() || !settings().narration) BC.cancelNarration();
-    BC.ambience(!audible() || scene === "loading" ? null : scene === "intro" ? "intro" : BC.save.tribe || "offense", hidden());
+    const ambKey = !audible() ? null
+      : scene === "loading" ? "loading"
+      : scene === "intro" ? "intro"
+      : scene === "battle" ? battleAmbience()
+      : BC.save.tribe || "offense";
+    BC.ambience(ambKey, hidden());
   }
 
   function wake() {

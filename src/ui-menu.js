@@ -21,7 +21,7 @@
       const el = h("button", { type: "button", class: "slab", "data-id": id, "aria-pressed": "false", style: `--glow:${ICON_COLOR[id]}`,
         onclick: () => {
           const fresh = S().tribe !== id;
-          BC.sfx.chime();
+          (BC.sfx.select || BC.sfx.chime)();
           S().tribe = id; BC.persist(); select(id);
           if (fresh) BC.narrate(t.name + ". " + t.threat);
         },

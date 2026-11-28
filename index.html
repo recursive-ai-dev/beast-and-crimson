@@ -34,28 +34,105 @@
 <main id="app">
   <!-- Loading -->
   <section id="loading" class="screen active" aria-label="Loading game">
-    <svg class="totem-bg" viewBox="0 0 400 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <g fill="#000">
-        <path d="M200 10c-30 0-58 18-64 46l-34-30 14 50c-8 16-8 34 0 50l-20 74h208l-20-74c8-16 8-34 0-50l14-50-34 30c-6-28-34-46-64-46zm-34 70h22l-11 14zm46 0h22l-11 14z" opacity=".5"/>
-        <g opacity=".7">
-          <path d="M40 200V70h36v130zM44 80h8v6h-8zm20 0h8v6h-8zM44 120h28v8H44zM36 64h44l-6-12H42z"/>
-          <path d="M324 200V90h32v110zm6-100h6v6h-6zm14 0h6v6h-6zm-14 40h20v6h-20zm-10-46h40l-8-14h-24z"/>
-          <path d="M100 200v-80h24v80zm4-72h5v5h-5zm11 0h5v5h-5z"/>
-          <path d="M280 200v-70h22v70zm4-62h5v5h-5zm9 0h5v5h-5z"/>
-        </g>
+    <canvas class="load-sky" width="480" height="270" aria-hidden="true"></canvas>
+    <svg class="totem-bg" viewBox="0 0 640 260" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="deity-body" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#220709"/>
+          <stop offset="100%" stop-color="#060203"/>
+        </linearGradient>
+        <linearGradient id="ridge-far" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#2c090c" stop-opacity=".55"/>
+          <stop offset="100%" stop-color="#090203" stop-opacity=".95"/>
+        </linearGradient>
+      </defs>
+      <path fill="url(#ridge-far)" d="M0 260V168l48-26 44 18 58-42 52 28 66-34 52 24 64-28 54 32 62-38 56 26 84-22v154z"/>
+      <g fill="url(#deity-body)" opacity=".84">
+        <path d="M320 28c-38 0-66 20-74 52-24-8-46-26-58-52-4 30 8 58 34 74-16 4-30 2-42-6 10 22 28 34 52 36l-24 128h224l-24-128c24-2 42-14 52-36-12 8-26 10-42 6 26-16 38-44 34-74-12 26-34 44-58 52-8-32-36-52-74-52z"/>
+        <path d="M294 34l8-20 8 18 10-24 10 24 8-18 8 20z"/>
+      </g>
+      <g class="deity-eyes">
+        <polygon points="295,82 307,85 298,88" fill="#ff4524"/>
+        <polygon points="345,82 333,85 342,88" fill="#ff4524"/>
+      </g>
+      <g fill="#0c0304" opacity=".9">
+        <path d="M58 260V108l8-12h28l8 12v152zM50 108h60l-8-14H58z"/>
+        <path d="M138 260V142l6-9h22l6 9v118zM132 142h46l-6-10h-34z"/>
+        <path d="M466 260V138l6-9h22l6 9v122zM460 138h46l-6-10h-34z"/>
+        <path d="M538 260V104l8-12h28l8 12v156zM530 104h60l-8-14h-44z"/>
+        <rect x="196" y="156" width="2" height="104"/><polygon points="197,146 194,158 200,158"/>
+        <rect x="214" y="166" width="2" height="94"/><polygon points="215,156 212,168 218,168"/>
+        <rect x="424" y="164" width="2" height="96"/><polygon points="425,154 422,166 428,166"/>
+        <rect x="442" y="154" width="2" height="106"/><polygon points="443,144 440,156 446,156"/>
+        <path d="M0 242l96-8 92 6 132-6 132 6 92-6 96 8v18H0z"/>
+      </g>
+      <g class="totem-slits" fill="#ff6a28">
+        <rect x="70" y="122" width="6" height="5"/><rect x="84" y="122" width="6" height="5"/>
+        <rect x="73" y="148" width="14" height="3"/><rect x="73" y="158" width="14" height="3"/>
+        <rect x="148" y="154" width="4" height="4"/><rect x="158" y="154" width="4" height="4"/>
+        <rect x="476" y="150" width="4" height="4"/><rect x="486" y="150" width="4" height="4"/>
+        <rect x="550" y="118" width="6" height="5"/><rect x="564" y="118" width="6" height="5"/>
+        <rect x="553" y="144" width="14" height="3"/><rect x="553" y="154" width="14" height="3"/>
       </g>
     </svg>
     <div class="mist"></div>
-    <div class="emblem"><canvas class="brazier" width="48" height="56" aria-hidden="true"></canvas></div>
-    <div class="progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-fill"></div><div class="claw"></div></div>
-    <p class="load-stage" role="status"></p>
-    <p class="begin-prompt hidden" role="status">Touch or press any key to begin</p>
-    <div class="parchment tip"></div>
+    <div class="mist two"></div>
+    <div class="load-wrap">
+      <header class="load-header">
+        <span class="load-runes" aria-hidden="true">&#x16D2; &middot; &#x16B2; &middot; &#x16CF;</span>
+        <h1 class="load-title">Beast <span>&amp;</span> Crimson</h1>
+        <p class="load-sub">Tribes</p>
+      </header>
+      <div class="emblem" aria-hidden="true">
+        <svg class="emblem-ring outer" viewBox="0 0 180 180">
+          <circle cx="90" cy="90" r="82" fill="none" stroke="rgba(218,165,32,.38)" stroke-width="1.5"/>
+          <circle cx="90" cy="90" r="74" fill="none" stroke="rgba(218,165,32,.55)" stroke-width="1" stroke-dasharray="6 5"/>
+          <g fill="#DAA520">
+            <polygon points="90,2 94,14 90,11 86,14"/>
+            <polygon points="90,178 94,166 90,169 86,166"/>
+            <polygon points="2,90 14,86 11,90 14,94"/>
+            <polygon points="178,90 166,86 169,90 166,94"/>
+            <polygon points="28,28 38,33 34,34 33,38" opacity=".75"/>
+            <polygon points="152,28 142,33 146,34 147,38" opacity=".75"/>
+            <polygon points="28,152 38,147 34,146 33,142" opacity=".75"/>
+            <polygon points="152,152 142,147 146,146 147,142" opacity=".75"/>
+          </g>
+        </svg>
+        <svg class="emblem-ring inner" viewBox="0 0 180 180">
+          <circle cx="90" cy="90" r="60" fill="none" stroke="rgba(255,90,36,.45)" stroke-width="1.5" stroke-dasharray="14 8"/>
+          <circle cx="90" cy="90" r="52" fill="none" stroke="rgba(218,165,32,.28)" stroke-width="1"/>
+          <g fill="#ff6a2e" opacity=".85">
+            <circle cx="90" cy="30" r="2.3"/><circle cx="90" cy="150" r="2.3"/>
+            <circle cx="30" cy="90" r="2.3"/><circle cx="150" cy="90" r="2.3"/>
+          </g>
+        </svg>
+        <canvas class="brazier" width="72" height="84"></canvas>
+      </div>
+      <div class="load-progress-zone">
+        <div class="progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="progress-track"><div class="progress-fill"></div></div>
+          <div class="claw" aria-hidden="true">
+            <svg viewBox="0 0 36 44">
+              <path d="M8 4c7 8 11 15 13 18-2 3-6 10-13 18 4-9 6-14 6-18S12 13 8 4z" fill="#d9b977"/>
+              <path d="M15 1c8 9 13 17 16 21-3 4-8 12-16 21 5-10 8-16 8-21S20 11 15 1z" fill="#fff1d0"/>
+              <path d="M23 7c5 6 8 11 10 15-2 4-5 9-10 15 3-7 5-11 5-15s-2-8-5-15z" fill="#ff9f4a"/>
+              <circle cx="24" cy="22" r="2.4" fill="#ff4500"/>
+            </svg>
+          </div>
+        </div>
+        <div class="load-meta">
+          <p class="load-stage" role="status">Rousing the tribes&hellip;</p>
+          <span class="load-pct" aria-hidden="true">0%</span>
+        </div>
+        <p class="begin-prompt hidden" role="status"><span>&#x2726; Touch or press any key to begin &#x2726;</span></p>
+      </div>
+      <div class="parchment tip"><span class="tip-eyebrow" aria-hidden="true">Elder&rsquo;s Counsel</span><p class="tip-body"></p></div>
+    </div>
   </section>
 
   <!-- Cut scene -->
   <section id="intro" class="screen" aria-label="Story introduction">
-    <div class="cine-bar top"></div>
+    <div class="cine-bar top"><span class="cine-etch" aria-hidden="true">&#x16D2; &#x16A2; &#x16B7; &#x16C9; &middot; THE CHRONICLE OF ASH &middot; &#x16C9; &#x16B7; &#x16A2; &#x16D2;</span></div>
     <div class="title-card" aria-hidden="true"><div class="tc-tribes"></div></div>
     <div class="intro-stage"><canvas id="intro-canvas" width="480" height="270" aria-hidden="true"></canvas></div>
     <div class="cine-bar bottom"><p class="subtitle"></p><div class="intro-pips" aria-hidden="true"></div></div>

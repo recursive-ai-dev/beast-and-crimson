@@ -505,11 +505,12 @@
     o.connect(g).connect(BC.audio.output("effects"));
     o.start(t); o.stop(t + dur + 0.02);
   }
-  function noise(dur, vol, when, hp, output) {
+  function noise(dur, vol, when, freq, output, type, q) {
     const a = ac(); if (!a) return;
     const t = a.currentTime + (when || 0);
     const s = a.createBufferSource(), g = a.createGain(), f = a.createBiquadFilter();
-    f.type = "highpass"; f.frequency.value = hp || 800;
+    f.type = type || "highpass"; f.frequency.value = freq || 800;
+    if (q) f.Q.value = q;
     s.buffer = sharedNoise(a);
     s.loop = dur > 1.8;
     g.gain.setValueAtTime(vol || 0.15, t);
@@ -518,29 +519,147 @@
     s.start(t); s.stop(t + dur + 0.02);
   }
   const sfx = {
-    drum: (w) => { tone(90, 0.35, "sine", 0.45, 0.5, w); noise(0.08, 0.07, w, 200); },
-    drums: () => { if (!allowSfx("drums", 180)) return; [0, 0.18, 0.36, 0.6].forEach((w, i) => sfx.drum(w + (i === 3 ? 0.02 : 0))); },
-    chime: () => { [880, 1320, 1760].forEach((f, i) => tone(f, 0.9, "triangle", 0.08, null, i * 0.07)); },
-    hit: () => { if (!allowSfx("hit", 45)) return; noise(0.06, 0.055, 0, 1500); tone(160, 0.08, "square", 0.035, 0.6); },
-    arrow: () => { if (!allowSfx("arrow", 50)) return; noise(0.07, 0.045, 0, 2600); tone(620, 0.07, "triangle", 0.04, 0.45); },
-    heal: () => { if (!allowSfx("heal", 80)) return; [523, 659, 784].forEach((f, i) => tone(f, 0.38, "sine", 0.045, null, i * 0.05)); },
-    shield: () => { if (!allowSfx("shield", 80)) return; tone(330, 0.3, "triangle", 0.06, 1.05); tone(495, 0.35, "sine", 0.05, null, 0.03); },
-    coin: () => { if (!allowSfx("coin", 40)) return; tone(1400, 0.08, "square", 0.038); tone(2100, 0.12, "square", 0.038, null, 0.06); },
-    deploy: () => { if (!allowSfx("deploy", 60)) return; tone(220, 0.15, "triangle", 0.14, 1.5); sfx.drum(0); },
-    cast: () => { if (!allowSfx("cast", 60)) return; tone(440, 0.36, "sawtooth", 0.048, 1.9); tone(660, 0.45, "triangle", 0.055, 1.45, 0.05); },
-    die: () => { if (!allowSfx("die", 60)) return; tone(200, 0.28, "sawtooth", 0.045, 0.32); },
-    boss: () => { if (!allowSfx("boss", 400)) return; tone(65, 1.1, "sawtooth", 0.09, 0.92); tone(98, 1.0, "triangle", 0.11, 0.96, 0.08); sfx.drums(); },
-    razed: () => { noise(0.95, 0.2, 0, 120); tone(62, 0.9, "sine", 0.32, 0.35); tone(124, 0.45, "sawtooth", 0.08, 0.4); },
-    ach: () => { [587, 784, 988, 1175].forEach((f, i) => tone(f, 0.75, "triangle", 0.08, null, i * 0.08)); },
-    win: () => { [392, 523, 659, 784].forEach((f, i) => tone(f, 0.6, "triangle", 0.12, null, i * 0.15)); sfx.drums(); },
-    lose: () => { [392, 330, 262, 196].forEach((f, i) => tone(f, 0.7, "sawtooth", 0.06, null, i * 0.22)); },
-    click: () => tone(600, 0.05, "square", 0.04),
+    drum: (w = 0, pitch = 88, v = 0.42) => {
+      tone(pitch, 0.36, "sine", v, 0.46, w);
+      tone(pitch * 1.5, 0.16, "triangle", v * 0.24, 0.55, w);
+      noise(0.07, v * 0.16, w, 240);
+    },
+    drums: () => {
+      if (!allowSfx("drums", 180)) return;
+      [[0, 88, 0.38], [0.17, 78, 0.32], [0.34, 92, 0.36], [0.56, 72, 0.46]].forEach(([w, p, v]) => sfx.drum(w, p, v));
+    },
+    curtain: () => {
+      if (!allowSfx("curtain", 180)) return;
+      noise(0.36, 0.075, 0, 540, null, "bandpass", 1.2);
+      sfx.drum(0, 84, 0.34);
+      sfx.drum(0.16, 68, 0.38);
+      tone(528, 0.32, "triangle", 0.032, 1.22, 0.05);
+    },
+    curtainSoft: () => {
+      if (!allowSfx("curtain", 150)) return;
+      tone(396, 0.22, "triangle", 0.04, 1.12);
+      noise(0.09, 0.028, 0, 900, null, "bandpass", 1.4);
+    },
+    awaken: () => {
+      if (!allowSfx("awaken", 400)) return;
+      tone(55, 1.15, "sine", 0.28, 0.96);
+      tone(55, 1.05, "sawtooth", 0.065, 1.02);
+      tone(82.5, 1.05, "triangle", 0.11, 1.01, 0.04);
+      [440, 659.25, 880].forEach((f, i) => tone(f, 0.85, "triangle", 0.055, null, 0.06 + i * 0.07));
+      noise(0.5, 0.1, 0.02, 680, null, "bandpass", 0.9);
+    },
+    select: () => {
+      if (!allowSfx("select", 90)) return;
+      tone(108, 0.22, "sine", 0.2, 0.52);
+      [523.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.65, "triangle", 0.065, null, i * 0.055));
+    },
+    chime: () => { [880, 1320, 1760].forEach((f, i) => tone(f, 0.9, "triangle", 0.075, null, i * 0.07)); },
+    hit: () => {
+      if (!allowSfx("hit", 45)) return;
+      noise(0.055, 0.055, 0, 1450);
+      tone(155, 0.085, "triangle", 0.075, 0.48);
+      tone(92, 0.07, "sine", 0.08, 0.55);
+    },
+    arrow: () => {
+      if (!allowSfx("arrow", 50)) return;
+      noise(0.075, 0.048, 0, 2400, null, "bandpass", 1.6);
+      tone(660, 0.075, "triangle", 0.042, 0.42);
+    },
+    heal: () => {
+      if (!allowSfx("heal", 80)) return;
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.42, "sine", 0.042, null, i * 0.045));
+    },
+    shield: () => {
+      if (!allowSfx("shield", 80)) return;
+      tone(293.66, 0.32, "triangle", 0.065, 1.04);
+      tone(440, 0.38, "sine", 0.055, null, 0.03);
+      tone(880, 0.24, "sine", 0.025, 1.1, 0.05);
+    },
+    coin: () => {
+      if (!allowSfx("coin", 40)) return;
+      tone(1480, 0.08, "triangle", 0.05);
+      tone(2217, 0.14, "sine", 0.048, null, 0.055);
+    },
+    deploy: () => {
+      if (!allowSfx("deploy", 60)) return;
+      tone(196, 0.16, "triangle", 0.12, 1.48);
+      sfx.drum(0, 86, 0.36);
+    },
+    cast: () => {
+      if (!allowSfx("cast", 60)) return;
+      tone(392, 0.34, "sawtooth", 0.042, 1.85);
+      tone(587.33, 0.44, "triangle", 0.06, 1.45, 0.045);
+      noise(0.14, 0.035, 0, 1600, null, "bandpass", 1.8);
+    },
+    die: () => {
+      if (!allowSfx("die", 60)) return;
+      tone(185, 0.28, "sawtooth", 0.042, 0.34);
+      tone(98, 0.24, "sine", 0.075, 0.45);
+    },
+    boss: () => {
+      if (!allowSfx("boss", 400)) return;
+      tone(65.4, 1.15, "sawtooth", 0.085, 0.92);
+      tone(98, 1.05, "triangle", 0.11, 0.96, 0.08);
+      tone(43.65, 1.25, "sine", 0.22, 0.88);
+      sfx.drums();
+    },
+    razed: () => {
+      noise(0.95, 0.2, 0, 120);
+      noise(0.45, 0.1, 0.08, 420, null, "lowpass", 0.9);
+      tone(62, 0.95, "sine", 0.32, 0.35);
+      tone(124, 0.48, "sawtooth", 0.075, 0.4);
+    },
+    ach: () => { [587.33, 783.99, 987.77, 1174.66].forEach((f, i) => tone(f, 0.8, "triangle", 0.08, null, i * 0.08)); },
+    win: () => {
+      [392, 523.25, 659.25, 783.99].forEach((f, i) => tone(f, 0.68, "triangle", 0.115, null, i * 0.14));
+      tone(196, 0.9, "sine", 0.18, null, 0.02);
+      sfx.drums();
+    },
+    lose: () => {
+      [392, 349.23, 293.66, 220].forEach((f, i) => {
+        tone(f, 0.72, "triangle", 0.07, 0.96, i * 0.2);
+        tone(f * 0.5, 0.75, "sine", 0.09, 0.94, i * 0.2);
+      });
+    },
+    click: () => {
+      if (!allowSfx("click", 28)) return;
+      tone(195, 0.055, "triangle", 0.07, 0.52);
+      tone(740, 0.028, "sine", 0.026, 0.76);
+      noise(0.024, 0.022, 0, 1800);
+    },
+    // Intro cinematic beat cues
+    march: () => {
+      if (!allowSfx("march", 250)) return;
+      [0, 0.42, 0.84].forEach((w, i) => {
+        tone(66 - i * 3, 0.3, "sine", 0.24, 0.54, w);
+        noise(0.085, 0.05, w + 0.02, 1350, null, "bandpass", 2.0);
+      });
+    },
+    plunge: () => {
+      tone(146.83, 1.35, "sine", 0.1, 0.92);
+      tone(73.42, 1.55, "triangle", 0.13, 0.84, 0.05);
+      noise(0.95, 0.11, 0.03, 420, null, "lowpass", 1.1);
+    },
+    horn: () => {
+      tone(65.41, 1.4, "sawtooth", 0.075, 0.98);
+      tone(98.0, 1.32, "sawtooth", 0.055, 0.99, 0.06);
+      tone(32.7, 1.55, "sine", 0.22, 0.95);
+    },
+    chord: () => {
+      [196, 293.66, 392, 587.33].forEach((f, i) => tone(f, 1.2, i === 0 ? "sine" : "triangle", i === 0 ? 0.16 : 0.07, null, i * 0.085));
+      sfx.drum(0, 74, 0.34);
+    },
     // The title landing: a low hammer blow with a spray of sparks.
     strike: () => { tone(78, 0.7, "sine", 0.34, 0.45); tone(156, 0.3, "triangle", 0.1, 0.5); noise(0.45, 0.14, 0, 2400); },
-    thunder: () => { noise(1.6, 0.22, 0, 60); tone(52, 1.8, "sawtooth", 0.1, 0.5); tone(38, 2.2, "sine", 0.3, 0.6, 0.1); },
+    thunder: () => {
+      noise(0.16, 0.15, 0, 1500);
+      noise(1.7, 0.22, 0.04, 85, null, "lowpass", 0.8);
+      tone(52, 1.8, "sawtooth", 0.095, 0.5, 0.02);
+      tone(38, 2.2, "sine", 0.3, 0.6, 0.1);
+    },
   };
 
-  // Tribe ambience (BC Main Menu: "ambient sounds that match the tribe's aesthetic").
+  // Tribe & biome ambience (BC Main Menu: "ambient sounds that match the tribe's aesthetic").
   let amb = null;
   const retiringAmbience = new Set();
   function ambience(tribe, immediate = false) {
@@ -566,13 +685,18 @@
       nodes.push(src);
       return { f, g };
     };
+    const sweep = (target, rate, depth) => {
+      const lfo = a.createOscillator(), lg = a.createGain();
+      lfo.frequency.value = rate; lg.gain.value = depth;
+      lfo.connect(lg).connect(target); lfo.start();
+      nodes.push(lfo);
+    };
     const drone = (freq, vol) => {
       const o = a.createOscillator(), g = a.createGain();
       o.type = "sine"; o.frequency.value = freq; g.gain.value = vol;
-      const lfo = a.createOscillator(), lg = a.createGain();
-      lfo.frequency.value = 0.07; lg.gain.value = vol * 0.6; lfo.connect(lg).connect(g.gain);
-      o.connect(g).connect(out); o.start(); lfo.start();
-      nodes.push(o, lfo);
+      sweep(g.gain, 0.07, vol * 0.6);
+      o.connect(g).connect(out); o.start();
+      nodes.push(o);
     };
     const pling = (freqs, vol, every) => timers.push(setInterval(() => {
       if (Math.random() < 0.5) return;
@@ -581,18 +705,52 @@
       g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
       o.connect(g).connect(out); o.start(t); o.stop(t + 1.3);
     }, every));
-    if (tribe === "intro") {            // the river in the rain: downpour, current, a dark hum
+    if (tribe === "loading") {                  // sanctuary brazier: deep hearth resonance + soft ember crackle
+      loopNoise("lowpass", 240, 0.8, 0.24); drone(44, 0.045); drone(66, 0.02);
+      timers.push(setInterval(() => { if (Math.random() < 0.55) noise(0.028, 0.035 + Math.random() * 0.035, 0, 2300, out); }, 190));
+    } else if (tribe === "intro") {             // the river in the rain: downpour, current, a dark hum
       loopNoise("bandpass", 3200, 0.5, 0.2); loopNoise("lowpass", 260, 0.8, 0.3); drone(41, 0.05);
-    } else if (tribe === "offense") {   // fire pits: low roar + crackle
+    } else if (tribe === "battle:canopy") {     // Bloodwood canopy: rustling crimson leaves + eerie chimes
+      const breeze = loopNoise("bandpass", 760, 0.9, 0.2);
+      sweep(breeze.f.frequency, 0.09, 220);
+      pling([1174.7, 1396.9, 1760], 0.018, 2200);
+    } else if (tribe === "battle:lava") {       // Obsidian Wastes: magma rumble + fissure sparks
+      loopNoise("lowpass", 190, 0.9, 0.36); drone(46, 0.05);
+      timers.push(setInterval(() => { if (Math.random() < 0.65) noise(0.035, 0.045 + Math.random() * 0.05, 0, 2200, out); }, 150));
+    } else if (tribe === "battle:marsh") {      // Sanguine Marshes: low mire wind + hollow water drips
+      const mire = loopNoise("bandpass", 340, 2.2, 0.16);
+      sweep(mire.f.frequency, 0.08, 90);
+      pling([659.3, 880, 987.8], 0.022, 1500);
+    } else if (tribe === "battle:tide") {       // Abyssal Shore: rolling inward surf + deep undertow
+      const surf = loopNoise("bandpass", 520, 0.8, 0.24);
+      sweep(surf.f.frequency, 0.14, 240);
+      sweep(surf.g.gain, 0.14, 0.1);
+      drone(49, 0.04);
+    } else if (tribe === "battle:fort") {       // Iron Fortress: foundry furnace roar + distant iron clinks
+      loopNoise("lowpass", 230, 1.1, 0.3); drone(55, 0.048);
+      pling([1480, 2217.5], 0.018, 2400);
+    } else if (tribe === "battle:blizzard") {   // Shadow Peaks: howling mountain gale
+      const gale = loopNoise("bandpass", 1120, 2.6, 0.2);
+      sweep(gale.f.frequency, 0.18, 420);
+      loopNoise("lowpass", 280, 0.7, 0.18);
+    } else if (tribe === "battle:sandstorm") {  // Crimson Desert: scouring bone-sand wind
+      const sand = loopNoise("bandpass", 1600, 1.4, 0.2);
+      sweep(sand.f.frequency, 0.12, 380);
+      loopNoise("highpass", 2600, 0.7, 0.07);
+    } else if (tribe === "battle:throne") {     // Spirit Vale: spectral choir fifths + cold wind
+      const spirit = loopNoise("bandpass", 620, 2.2, 0.14);
+      sweep(spirit.f.frequency, 0.08, 180);
+      drone(55, 0.048); drone(82.41, 0.026);
+      pling([1318.5, 1568, 1975.5], 0.018, 2500);
+    } else if (tribe === "offense") {           // fire pits: low roar + crackle
       loopNoise("lowpass", 300, 0.7, 0.35); drone(49, 0.05);
       timers.push(setInterval(() => { if (Math.random() < 0.6) noise(0.03, 0.05 + Math.random() * 0.05, 0, 2500, out); }, 140));
-    } else if (tribe === "defense") {   // river through the forest + wind
+    } else if (tribe === "defense") {           // river through the forest + wind
       loopNoise("bandpass", 900, 0.6, 0.25);
       const wind = loopNoise("bandpass", 400, 3, 0.12);
-      const lfo = a.createOscillator(), lg = a.createGain(); lfo.frequency.value = 0.1; lg.gain.value = 250;
-      lfo.connect(lg).connect(wind.f.frequency); lfo.start(); nodes.push(lfo);
+      sweep(wind.f.frequency, 0.1, 250);
       pling([1760, 2093, 2349], 0.02, 1900);
-    } else {                            // treasure cave: drips + coin glints
+    } else {                                    // treasure cave: drips + coin glints
       drone(55, 0.05); loopNoise("lowpass", 200, 1, 0.15);
       pling([1200, 1500, 1800, 2600], 0.035, 900);
     }
