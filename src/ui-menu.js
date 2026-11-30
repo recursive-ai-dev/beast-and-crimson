@@ -77,6 +77,7 @@
       endReveal = () => {
         timers.forEach(clearTimeout); timers.length = 0;
         root.classList.remove("reveal");
+        title.innerHTML = titleHTML;
         removeEventListener("pointerdown", endReveal, true); removeEventListener("keydown", endReveal, true);
         endReveal = () => {};
       };

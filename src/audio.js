@@ -86,7 +86,12 @@
     return ramp.from + (ramp.to - ramp.from) * Math.min(1, Math.max(0, elapsed / span));
   }
   function directMix() {
-    for (const track of tracks.values()) track.element.volume = Math.min(1, level(buses.master) * level(buses.music) * level(track.gain));
+    let active = false;
+    for (const track of tracks.values()) {
+      track.element.volume = Math.min(1, level(buses.master) * level(buses.music) * level(track.gain));
+      if (!track.element.paused) active = true;
+    }
+    if (!active && directTimer !== null) { clearInterval(directTimer); directTimer = null; }
   }
 
   function mix(seconds = MIX_FADE) {
@@ -183,6 +188,7 @@
     clearTimeout(track.stopTimer);
     track.stopTimer = null;
     if (track.failed || track.pending) return;
+    if (directMedia) directTimer ??= setInterval(directMix, 40);
     if (!track.element.paused) { activate(track); return; }
     track.pending = true;
     // Calling play synchronously on a gesture also unlocks media on mobile browsers.
@@ -212,6 +218,8 @@
     mix(hidden() ? 0 : MIX_FADE);
     syncMusic();
     if (!audible() || !settings().narration) BC.cancelNarration();
+    if (!audible() || settings().effectsVolume <= 0) stopVoice();
+    else if (activeVoice) activeVoice.volume = Math.min(1, settings().masterVolume * settings().effectsVolume);
     const ambKey = !audible() ? null
       : scene === "loading" ? "loading"
       : scene === "intro" ? "intro"
@@ -273,8 +281,10 @@
       const el = new Audio(clips[idx]);
       el.volume = Math.min(1, s.masterVolume * s.effectsVolume);
       activeVoice = el;
-      el.addEventListener("ended", () => { if (activeVoice === el) activeVoice = null; });
-      el.play().catch(() => {});
+      const clearVoice = () => { if (activeVoice === el) activeVoice = null; };
+      el.addEventListener("ended", clearVoice);
+      el.addEventListener("error", clearVoice);
+      el.play().catch(clearVoice);
     },
   };
 })();

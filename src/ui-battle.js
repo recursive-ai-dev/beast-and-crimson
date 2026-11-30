@@ -57,8 +57,10 @@
 
     const spdBtn = $(".speed-btn", hud);
     const applySpeed = (spd) => {
-      S().settings.speed = spd;
-      BC.persist();
+      if (S().settings.speed !== spd) {
+        S().settings.speed = spd;
+        BC.persist();
+      }
       if (battle) battle.speed = spd;
       spdBtn.textContent = spd + "x";
       spdBtn.setAttribute("aria-label", `Battle speed: ${spd}x. Press X to change.`);
@@ -137,7 +139,7 @@
     };
     $(".hud-right .gear", hud).onclick = () => setPaused(true);
     $(".resume", pause).onclick = () => setPaused(false);
-    let retreating = false, battleEnded = false;
+    let retreating = false;
     $(".retreat", pause).onclick = async () => {
       if (!battle || battle.over || retreating || isTransitioning()) return;
       retreating = true;

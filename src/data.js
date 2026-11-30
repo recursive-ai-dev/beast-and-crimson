@@ -106,7 +106,7 @@
       { name: "Coin Rain", desc: "Gold falls on the enemy line (2x ability power, area) and all deployments cost 25% less for 8s.", run: (B, u) => { const t = B.nearestEnemy(u, 200); if (t) { B.burst?.(t.x, 142, "#FFD700", 20, "rain"); B.enemiesNear(t.x, 60).forEach(e => { B.hit(u, e, u.s.abpwr * 2); B.impact(u, e); }); } B.side(u).discountT = 8; } }),
 
     // ---- DEFENSE (Guardvaw) -----------------------------------------------
-    "Totem Shieldbearer": U("defense", "Tank", [70, 390, 14, 22, 0.75, 18, 22, 20, 12, 2],
+    "Totem Shieldbearer": U("defense", "Tank", [70, 390, 14, 22, 0.75, 18, 22, 0, 12, 2],
       { name: "Shield Wall", desc: "Allies within reach gain +15 DEF for 6s.", run: (B, u) => { B.burst?.(u.x, 178, "#87CEEB", 10, "ring"); B.alliesNear(u.x, 90).forEach(a => { B.buff(a, "def", 15, 6, true); B.impact(u, a); }); } }),
     "Healing Shaman": U("defense", "Healer", [110, 135, 11, 5, 0.8, 18, 60, 26, 9, 1],
       { name: "Feather Mend", desc: "Heals every ally nearby for 2.5x ability power.", run: (B, u) => { const as = B.alliesNear(u.x, 100); B.burst?.(u.x, 174, "#7dff8a", 12, "motes"); as.forEach(a => { B.heal(a, u.s.abpwr * 2.5); B.impact(u, a); }); } }),
@@ -122,17 +122,17 @@
       { name: "Mirror Host", desc: "Weaves two illusory decoys that soak blows (each with 4x ability power life).", run: (B, u) => { for (let i = 0; i < 2; i++) { const dx = u.x + (18 + i * 14) * u.dir; B.decoy(u, dx, u.s.abpwr * 2 * 2); B.burst?.(dx, 176, "#87CEEB", 8, "motes"); } B.impact(u, u); } }),
     "Guardian of the Grove": U("defense", "Healer", [120, 290, 20, 14, 0.75, 18, 50, 24, 13, 2.5],
       { name: "Healing Grove", desc: "Raises a grove that heals allies inside for ability power each second for 6s.", run: (B, u) => { B.zone(u, u.x, 80, 6, (a) => B.heal(a, u.s.abpwr), "ally"); B.burst?.(u.x, 182, "#7dff8a", 14, "motes"); B.impact(u, u); } }),
-    "Ritualist": U("defense", "Blood Rite", [120, 230, 30, 9, 0.85, 18, 60, 30, 13, 2.5],
+    "Ritualist": U("defense", "Blood Rite", [120, 230, 30, 9, 0.85, 18, 60, 0, 13, 2.5],
       { name: "Blood Rite", desc: "Spills 15% of its own life: allies nearby deal +40% damage for 6s.", run: (B, u) => { B.hurtSelf(u, u.hp * 0.15); B.burst?.(u.x, 176, "#ff3b3b", 12, "ring"); B.alliesNear(u.x, 120).forEach(a => { B.buff(a, "dmg", 1.4, 6); B.impact(u, a); }); } }),
     "Spirit Guardian": U("defense", "Reviver", [155, 265, 22, 12, 0.75, 18, 50, 0, 15, 1.5],
       { name: "Resurrection", desc: "Calls the most recently fallen ally back at 65% life.", unavailable: "No fallen ally to revive", run: (B, u) => { const r = B.revive(u, 0.65); if (!r) return false; B.burst?.(r.x, 176, "#98FB98", 16, "pillar"); B.impact(u, r); } }),
 
     // ---- OFFENSE (Bloodfang) ----------------------------------------------
-    "Beast Berserker": U("offense", "Bruiser", [80, 245, 25, 8, 1.1, 34, 22, 20, 10, 1],
+    "Beast Berserker": U("offense", "Bruiser", [80, 245, 25, 8, 1.1, 34, 22, 0, 10, 1],
       { name: "Frenzy", desc: "+60% attack speed and +30% damage for 5s.", run: (B, u) => { B.buff(u, "atkspd", 1.6, 5); B.buff(u, "dmg", 1.3, 5); B.burst?.(u.x, 174, "#FF4500", 10, "sparks"); B.impact(u, u); } }),
     "Warbeast Drummer": U("offense", "Rallier", [120, 185, 12, 8, 1.0, 22, 30, 0, 13, 1],
       { name: "War Rhythm", desc: "Allies nearby attack 40% faster for 6s.", run: (B, u) => { B.burst?.(u.x, 178, "#FF4500", 14, "ring"); B.alliesNear(u.x, 140).forEach(a => { B.buff(a, "atkspd", 1.4, 6); B.impact(u, a); }); } }),
-    "Frenzied Alchemist": U("offense", "Brewer", [120, 150, 15, 5, 0.9, 22, 60, 25, 13, 0.5],
+    "Frenzied Alchemist": U("offense", "Brewer", [120, 150, 15, 5, 0.9, 22, 60, 0, 13, 0.5],
       { name: "Battle Brew", desc: "Allies nearby gain +30% damage and ability power for 6s.", run: (B, u) => { B.burst?.(u.x, 174, "#ff9f1c", 12, "motes"); B.alliesNear(u.x, 120).forEach(a => { B.buff(a, "dmg", 1.3, 6); B.buff(a, "abpwr", 1.3, 6); B.impact(u, a); }); } }),
     "Shadowstalker": U("offense", "Assassin", [140, 135, 32, 5, 1.0, 40, 22, 42, 11, 0.5],
       { name: "Silent Death", desc: "Steps through shadow to the weakest foe in sight with a shadow barrier (1.5x ability power): deals 4x ability power, or executes below 25% life.", run: (B, u) => { const t = B.weakestEnemy(u, 240); if (!t) return false; const x0 = u.x; u.x = t.x - 14 * u.dir; B.shield(u, u.s.abpwr * 1.5); B.slash?.(x0, t.x, "#ff3b3b"); if (t.hp < t.s.hp * 0.25) B.hit(u, t, t.hp + 999, true); else B.hit(u, t, u.s.abpwr * 4); B.impact(u, t); } }),
@@ -140,7 +140,7 @@
       { name: "Pyroclasm", desc: "Erupts the ground under the nearest foe: 2.5x ability power in an area plus burning.", run: (B, u) => { const t = B.nearestEnemy(u, u.s.range + 40); if (!t) return false; B.burst?.(t.x, 184, "#ff6a1a", 18, "pillar"); B.enemiesNear(t.x, 55).forEach(e => { B.hit(u, e, u.s.abpwr * 2.5); B.status(e, "burn", 4, u.s.abpwr * 0.25); B.impact(u, e); }); } }),
     "Serpent Charmer": U("offense", "Poisoner", [100, 155, 14, 6, 0.9, 22, 70, 22, 10, 0.5],
       { name: "Serpent Venom", desc: "Poisons every foe in range for ability power per second over 5s.", run: (B, u) => { const ts = B.enemiesNear(u.x, u.s.range + 30); if (!ts.length) return false; B.burst?.(u.x + 28 * u.dir, 178, "#78ff3c", 14, "motes"); ts.forEach(t => { B.status(t, "poison", 5, u.s.abpwr); B.impact(u, t); }); } }),
-    "Bloodthirsty Warlord": U("offense", "Warlord", [165, 380, 24, 14, 0.9, 24, 24, 20, 14, 1.5],
+    "Bloodthirsty Warlord": U("offense", "Warlord", [165, 380, 24, 14, 0.9, 24, 24, 0, 14, 1.5],
       { name: "Bloodlust", desc: "Passive: +8% damage per kill (max 10). Active: heals 25% and drinks 50% of damage dealt for 6s.", run: (B, u) => { B.heal(u, u.s.hp * 0.25); B.status(u, "lifesteal", 6, 0.5); B.burst?.(u.x, 174, "#dc141e", 12, "sparks"); B.impact(u, u); } },
       { passive: { killStack: 0.08 } }),
     "Battle Mage": U("offense", "Caster", [150, 150, 16, 5, 0.8, 20, 100, 38, 11, 0.5],

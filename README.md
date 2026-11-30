@@ -20,8 +20,8 @@ polished, shareable release.
 - The screens are the ones the docs describe: loading (rotating emblem, claw progress bar, tips), cut scene (cinematic bars, subtitles, skip rune), main menu (stone slabs, pulsing start shield), campaign map, unit customization, HUD, retreated/result screen and the rune-curtain transition.
 - **Campaign and lineup overview**: jump to your next chapter, preview stage first-clear warrior unlocks and spoils, review conquered keeps, Honours, and your Endless record, and inspect the five deployment slots above your roster. Unit stats use full labels; the Ledger includes enemy lore directly on each card.
 - **Keyboard, touch, screen reader & motion preferences**: tribe and stage cards are keyboard accessible, dialogs keep focus inside and restore it when closed, and Escape cancels a confirmation. Menus, inventory and battles support portrait phones as well as landscape, with semantic landmarks, sequential headings, and dirty-checked HUD updates. Settings include a controls reference and reduced motion that follows your device by default.
-- **Battle clarity**: each biome's painting forms the battlefield backdrop, deployment slots show warrior names where space permits, and the HUD includes a timer and casting mode. Crowded fights merge nearby damage/heal numbers and cap active floating text and particles for readability. Switching away from the tab or window pauses the battle and stops ambience; returning waits for you to resume.
-- **Safer forging & burn comparison**: only unbound burns can be forged. Hovering or focusing a burn previews its before-and-after stat changes on the selected warrior and flags unused buff stats. Forging offers every eligible tier, consumes the three weakest unbound rolls, and names them in the confirmation; salvaging an equipped burn warns before destroying it. Filter and sort preferences persist in your save.
+- **Battle clarity**: each biome's painting forms the battlefield backdrop, deployment slots show warrior names where space permits, and the HUD includes a timer and casting mode. Crowded fights merge nearby damage/heal numbers and cap active floating text and particles for readability. Switching away from the tab pauses the battle and stops ambience (alt-tabbing away from the window also pauses and ducks audio); returning waits for you to resume.
+- **Safer forging & burn comparison**: only unbound burns can be forged. Hovering, focusing, or tapping a burn previews its before-and-after stat changes on the selected warrior and flags unused buff stats. Forging offers every eligible tier, consumes the three weakest unbound rolls, and names them in the confirmation; salvaging an equipped burn warns before destroying it. Filter and sort preferences persist in your save.
 - **Offline, installable & portable saves**: no runtime dependencies required. Hosted web builds include a web app manifest (`manifest.webmanifest`) and offline service worker (`sw.js`), while `file://` and Electron builds run completely offline from disk. Progress is saved in `localStorage`, and Settings lets you **Export save** and **Import save** as a versioned JSON file (invalid or newer-version imports leave current progress untouched). Partial saves are validated and repaired without discarding valid progress.
 
 ## Play
@@ -35,8 +35,8 @@ Start a local server from the game folder (Python 3 required):
 
 Alternatively, run `python3 -m http.server 8000 --bind 127.0.0.1` and visit
 `http://127.0.0.1:8000/index.html`. Use the same port each time to keep using the
-same browser save. Opening `index.html` directly with `file://` can block sprite
-icons in Chrome. Both phone orientations work; landscape gives the battlefield more space.
+same browser save. You can also open `index.html` directly from disk (`file://`);
+sprite icons are pre-bundled in `assets/sprites.inline.js`. Both phone orientations work; landscape gives the battlefield more space.
 
 Controls: tap or click the stone buttons to deploy (keys **1–5**), tap a glowing
 unit or press **Q / W / E / A / S** (or **Shift+1–5** / **F**) to cast unit abilities,

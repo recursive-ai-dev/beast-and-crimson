@@ -55,7 +55,7 @@ before explaining the controls; use repeated difficulties to choose the next fix
 deploy, cast, use a Totem spell, equip a burn, and start the next stage using the
 game's guidance. Resolve repeated confusion before moving on.
 
-Primary files: `src/ui.js`, `src/battle.js`, `src/data.js`, `style.css`, `index.html`,
+Primary files: `src/ui.js`, `src/ui-battle.js`, `src/battle.js`, `src/data.js`, `style.css`, `index.html`,
 `tools/check_clarity.cjs`, `tools/check_browser.cjs`.
 
 ## Milestone 2 Campaign balance
@@ -124,7 +124,4 @@ own scope and should be evaluated after the current loop is validated.
 
 ## Next work session
 
-Run the milestone 1 new-player playtest and record any confusing steps. The next
-engineering task is milestone 2: define the campaign difficulty targets and extend
-the balance scenarios to cover alternate lineups, mercenaries, and obtainable burns
-before changing tuning values. Update this roadmap as acceptance criteria are met.
+All engineering work across Milestones 1–4 and release packaging in Milestone 5 is complete and verified in automated unit and browser suites. The remaining open items are human playtests (new-player onboarding, manual casting against boss encounters, and external release-candidate checks across target browsers and physical touch devices). Update this roadmap as playtest acceptance criteria are met.

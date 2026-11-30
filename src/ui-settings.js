@@ -67,22 +67,33 @@
       const blob = new Blob([BC.exportSave()], { type: "application/json" });
       const a = Object.assign(document.createElement("a"), {
         href: URL.createObjectURL(blob),
-        download: "beast-and-crimson-save.json",
+        download: `beast-and-crimson-save-${new Date().toISOString().slice(0, 10)}.json`,
       });
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-      $(".save-status", m).textContent = "Save exported.";
+      const status = $(".save-status", m);
+      status.textContent = "Save exported.";
+      status.classList.remove("save-warning");
     };
     const importInput = $(".import-file", m);
     $(".import-save", m).onclick = () => { importInput.value = ""; importInput.click(); };
     importInput.onchange = async () => {
       const file = importInput.files?.[0];
       if (!file) return;
-      const text = await file.text();
+      let text;
+      try { text = await file.text(); }
+      catch {
+        const status = $(".save-status", m);
+        status.textContent = "Could not read save file.";
+        status.classList.add("save-warning");
+        return;
+      }
       if (!(await confirmBox("Replace all current progress with the imported save?"))) return;
       const res = BC.importSave(text);
       if (!res.ok) {
-        $(".save-status", m).textContent = res.error;
+        const status = $(".save-status", m);
+        status.textContent = res.error;
+        status.classList.add("save-warning");
         return;
       }
       syncMotion(); syncAudioControls(); BC.audio.sync();

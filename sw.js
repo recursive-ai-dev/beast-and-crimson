@@ -1,7 +1,7 @@
 /* Offline cache for hosted web builds (ignored on file:// and desktop shells). */
 "use strict";
 
-const CACHE_NAME = "beast-and-crimson-v0.11.1";
+const CACHE_NAME = "beast-and-crimson-v0.11.2";
 const CORE_SHELL = [
   "./",
   "./index.html",
@@ -53,16 +53,14 @@ self.addEventListener("fetch", (event) => {
   if (req.headers.has("range")) return;
   event.respondWith(
     caches.match(req).then((cached) => {
-      const network = fetch(req)
-        .then((res) => {
-          if (res && res.status === 200 && res.type === "basic") {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
-      return cached || network;
+      if (cached) return cached;
+      return fetch(req).then((res) => {
+        if (res && res.status === 200 && res.type === "basic") {
+          const copy = res.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)));
+        }
+        return res;
+      });
     })
   );
 });

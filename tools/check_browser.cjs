@@ -136,6 +136,8 @@ async function main() {
     assert.equal(await page.$$eval(".new-badge", els => els.length), 1);
     assert.equal(await page.$eval(".wb-name", el => el.textContent), rewardName);
     await screenshot("warband-phone");
+    await page.click(".burn .t");
+    assert.equal(await page.evaluate(name => !!BC.save.equipped[name], rewardName), false, "Clicking burn body previews stats without equipping");
     await page.click(".burn-equip");
     assert.equal(await page.evaluate(() => BC.save.tutorial.burn), "done");
     assert.equal(await page.evaluate(name => !!BC.save.equipped[name], rewardName), true);
@@ -239,6 +241,11 @@ async function main() {
     assert.equal(await page.$$eval("#campaign .brief .honour-card", els => els.length), 4);
     await page.keyboard.press("Escape");
     assert.equal(await page.$eval(".honours-btn", el => el === document.activeElement), true);
+    await page.click(".bestiary-btn");
+    await page.click("#campaign .brief .btns button:first-child");
+    assert.match(await page.$eval("#campaign .brief h3", el => el.textContent), /Honours of the Rebellion/);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.$eval(".bestiary-btn", el => el === document.activeElement), true, "Closing Honours opened from Ledger restores focus to Ledger button");
     await page.$eval(".continue-campaign", el => el.focus()); await page.keyboard.press("Enter");
     assert.equal(await page.$eval(".brief .btns button:last-child", el => el === document.activeElement), true);
     assert.equal(await page.$$eval(".brief .brief-spoils", els => els.length), 1, "Stage briefing previews clear spoils");
@@ -259,7 +266,7 @@ async function main() {
       })), true, "Tribe-card content must fit within each card");
       assert.equal(await page.$eval("#rotate-hint", el => getComputedStyle(el).display), "none");
       await page.click("#menu .start-btn"); await screen("campaign");
-      await inBounds("#campaign .mission"); await inBounds(".continue-campaign");
+      await inBounds("#campaign .mission"); await inBounds(".continue-campaign"); await inBounds(".honours-btn");
       await screenshot(`campaign-${width}`);
       await page.click(".bestiary-btn");
       await inBounds(".ledger-box", true); await screenshot(`ledger-${width}`);
@@ -305,6 +312,10 @@ async function main() {
       const issues = await page.evaluate(() => {
         const errs = [];
         if (!document.querySelector("main#app")) errs.push("Missing <main id='app'> landmark");
+        const activeScreen = document.querySelector(".screen.active");
+        if (activeScreen && !activeScreen.getAttribute("aria-label") && !activeScreen.getAttribute("aria-labelledby")) {
+          errs.push("Active screen missing aria-label: #" + activeScreen.id);
+        }
         document.querySelectorAll("img").forEach(img => { if (!img.hasAttribute("alt")) errs.push("img missing alt: " + img.outerHTML.slice(0, 80)); });
         const IMPLICIT_ROLES = new Set(["BUTTON", "A", "INPUT", "SELECT", "TEXTAREA", "SECTION", "NAV", "MAIN", "ASIDE", "HEADER", "FOOTER", "FORM", "TABLE", "IMG", "H1", "H2", "H3", "H4", "H5", "H6", "PROGRESS", "DIALOG"]);
         document.querySelectorAll("[aria-label]").forEach(el => {
@@ -345,6 +356,7 @@ async function main() {
     // Storage failures are visible without blocking play.
     await page.evaluate(() => { Storage.prototype.setItem = () => { throw new Error("Blocked storage"); }; });
     await page.click('.slab[data-id="greed"]');
+    assert.equal(await page.$$eval("#menu .title .tl", els => els.length), 0, "Title letters restore cleanly after reveal");
     assert.equal(await page.evaluate(() => BC.saveStatus), "unavailable");
     assert.match(await page.$eval("#menu .save-status", el => el.textContent), /Saving unavailable/);
     await page.click("#menu .start-btn"); await screen("campaign");

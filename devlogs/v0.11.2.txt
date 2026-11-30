@@ -1,0 +1,29 @@
+Beast and Crimson - v0.11.2 Devlog
+
+Date: 2026-11-30
+
+---
+
+Runic Burn Clarity, Touch Preview & Warband Polish
+
+- Corrected Ability Power stats on Totem Shieldbearer, Ritualist, Beast Berserker, Frenzied Alchemist, and Bloodthirsty Warlord so their Warband stats match their abilities and Runic Burn wasted-stat warnings flag unusable Ability Power rolls accurately.
+- Tapping or clicking a Runic Burn card body in the Warband now previews its before-and-after stat comparison (making burn comparison work cleanly on touchscreens), while the Equip / Unequip button commits changes.
+- Improved screen reader landmark coverage across Campaign, Warband, and Results screens and separated "New" unlock badges from warrior names.
+
+---
+
+Navigation, Focus & HUD Fixes
+
+- Kept the Honours achievements card visible on Campaign screens at tablet, phone, and narrow desktop widths, and fixed keyboard focus restoration when closing Honours opened from inside The Crown's Ledger.
+- Fixed the main menu title letters staying italicized after the post-intro reveal sequence completes.
+- Snapped the Keep and Totem health bars cleanly to zero when a stronghold falls, suppressed full-health Totem repair floating text, and pre-warmed stage paintings from Campaign briefings so battle backdrops load without a mid-fight swap.
+- Added dated filenames to Settings save exports and clearer error styling for invalid save imports.
+
+---
+
+Audio, Offline Cache & Distribution Polish
+
+- Unit deployment voice clips now stop or adjust immediately when muting or changing volume sliders, and file:// / Electron builds stop their music fade timer when tracks are paused or hidden.
+- Tightened the offline service worker cache-first handler, pruned dead responsive CSS rules, and excluded redundant TTF font fallbacks and art prompts from release builds while retaining bundled WOFF fonts.
+
+Available on itch.io (Web HTML5 + Linux AppImage) and GitHub Releases (.AppImage, .deb, .rpm).

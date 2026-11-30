@@ -85,10 +85,16 @@
         }));
       all.forEach((name, i) => {
         const ok = unlocked.includes(name);
+        const isNew = S().newUnits.includes(name);
         const burn = S().burns.find(b => b.id === S().equipped[name]);
-        const el = h("button", { class: `wb-unit ${name === wbSel ? "sel" : ""} ${line.includes(name) ? "in-line" : ""} ${ok ? "" : "locked"}`, disabled: !ok, "aria-pressed": String(name === wbSel), "data-name": name, "data-tip": ok ? unitTip(name, tribe) : `Unlocks after stage ${i - 2}` },
+        const el = h("button", {
+          class: `wb-unit ${name === wbSel ? "sel" : ""} ${line.includes(name) ? "in-line" : ""} ${ok ? "" : "locked"}`,
+          disabled: !ok, "aria-pressed": String(name === wbSel), "data-name": name,
+          "aria-label": ok ? (isNew ? `${name}, newly unlocked` : name) : `Locked, unlocks after stage ${i - 2}`,
+          "data-tip": ok ? unitTip(name, tribe) : `Unlocks after stage ${i - 2}`,
+        },
           h("img", { class: "px", alt: "", src: BC.iconURL("units:" + name, 0, 64) }),
-          S().newUnits.includes(name) ? h("span", { class: "new-badge" }, "New") : null,
+          isNew ? h("span", { class: "new-badge", "aria-hidden": "true" }, "New") : null,
           burn ? h("span", { class: "burn-dot", style: `background:${BC.BURN_TIERS[burn.tier].color};color:${BC.BURN_TIERS[burn.tier].color}` }) : null,
           ok ? name : "???");
         if (ok) el.onclick = e => selectUnit(name, e.currentTarget);
@@ -97,10 +103,16 @@
       if (mercs.length) {
         list.append(h("div", { class: "wb-sec", "data-tip": "Up to 1 warrior from another tribe may join your warband" }, "Mercenary Pact (Max 1)"));
         mercs.forEach((name) => {
+          const isNew = S().newUnits.includes(name);
           const burn = S().burns.find(b => b.id === S().equipped[name]);
-          const el = h("button", { class: `wb-unit merc ${name === wbSel ? "sel" : ""} ${line.includes(name) ? "in-line" : ""}`, "aria-pressed": String(name === wbSel), "data-name": name, "data-tip": unitTip(name, tribe) },
+          const el = h("button", {
+            class: `wb-unit merc ${name === wbSel ? "sel" : ""} ${line.includes(name) ? "in-line" : ""}`,
+            "aria-pressed": String(name === wbSel), "data-name": name,
+            "aria-label": isNew ? `${name}, newly unlocked mercenary` : `${name}, mercenary`,
+            "data-tip": unitTip(name, tribe),
+          },
             h("img", { class: "px", alt: "", src: BC.iconURL("units:" + name, 0, 64) }),
-            S().newUnits.includes(name) ? h("span", { class: "new-badge" }, "New") : null,
+            isNew ? h("span", { class: "new-badge", "aria-hidden": "true" }, "New") : null,
             burn ? h("span", { class: "burn-dot", style: `background:${BC.BURN_TIERS[burn.tier].color};color:${BC.BURN_TIERS[burn.tier].color}` }) : null,
             name);
           el.onclick = e => selectUnit(name, e.currentTarget);
@@ -262,10 +274,11 @@
                 BC.salvageBurn(b.id); BC.sfx.click(); render();
               },
             }, `+${salvageGain}✦`)));
+        let previewBurnId = null;
         el.onpointerenter = () => { if (own !== wbSel) renderStats(b); };
-        el.onpointerleave = () => renderStats(null);
+        el.onpointerleave = () => { previewBurnId = null; renderStats(null); };
         el.onfocusin = () => { if (own !== wbSel) renderStats(b); };
-        el.onfocusout = () => renderStats(null);
+        el.onfocusout = (e) => { if (!el.contains(e.relatedTarget)) { previewBurnId = null; renderStats(null); } };
         const equip = async () => {
           if (own === wbSel) { delete S().equipped[wbSel]; }
           else {
@@ -276,7 +289,11 @@
           }
           BC.sfx.chime(); BC.persist(); render();
         };
-        el.onclick = equip;
+        el.onclick = (e) => {
+          if (e.target.closest("button") || own === wbSel) return;
+          previewBurnId = previewBurnId === b.id ? null : b.id;
+          renderStats(previewBurnId ? b : null);
+        };
         $(".burn-equip", el).onclick = (e) => { e.stopPropagation(); equip(); };
         el.oncontextmenu = async (e) => {
           e.preventDefault();

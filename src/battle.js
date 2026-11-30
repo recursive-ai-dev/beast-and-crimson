@@ -199,7 +199,7 @@
       } else {
         for (const e of this.embers) { e.y -= e.v * dt; e.l += dt; }
         this.embers = this.embers.filter(e => e.l < 3);
-        if (this.embers.length < 30 && Math.random() < 1 - Math.pow(0.7, dt * 60)) this.embers.push({ x: Math.random() * W, y: 200, v: 10 + Math.random() * 20, l: 0 });
+        if (this.embers.length < 30 && this.fxRandom() < 1 - Math.pow(0.7, dt * 60)) this.embers.push({ x: this.fxRandom() * W, y: 200, v: 10 + this.fxRandom() * 20, l: 0 });
         this.updateWeather(dt);
       }
       // economy
@@ -549,6 +549,7 @@
       this.over = true;
       this._won = win;
       this.stats.time = this.t;
+      this.onHud(this, true);
       const rx = win ? KEEP_X - 16 : BASE_X;
       this.burst(rx, LANE_Y - 36, win ? "#ffd166" : "#ff4500", 24, "sparks");
       this.burst(rx, LANE_Y - 10, win ? "#ff9f1c" : "#dc141e", 18, "ring");
@@ -679,11 +680,17 @@
     }
     knock(t, dx) { if (!(t.def && t.def.boss)) t.x = Math.max(BASE_X, Math.min(KEEP_X - 20, t.x + dx)); }
     side(u) { return u.side === "player" ? this.player : this.enemy; }
-    healBase(side, amt) { side.hp = Math.min(side.max, side.hp + amt); this.text(BASE_X, LANE_Y - 80, "+" + Math.round(amt), "#7dff8a"); }
+    healBase(side, amt) {
+      if (amt <= 0) return;
+      const h = Math.min(amt, side.max - side.hp);
+      side.hp += h;
+      if (h >= 1) this.text(BASE_X, LANE_Y - 80, "+" + Math.round(h), "#7dff8a");
+    }
     hurtSelf(u, amt) { u.hp = Math.max(1, u.hp - amt); u.flash = 0.2; }
     decoy(u, x, hp) {
       const b = Object.assign({}, u.base, { hp, dmg: 0, def: 0, rec: 0 });
-      const d = this.mk({ side: u.side, kind: "decoy", name: u.name, base: b, x, dir: u.dir, sprite: u.sprite, life: 10 });
+      const clampedX = Math.max(BASE_X, Math.min(KEEP_X, x));
+      const d = this.mk({ side: u.side, kind: "decoy", name: u.name, base: b, x: clampedX, dir: u.dir, sprite: u.sprite, life: 10 });
       d.yOff = u.yOff + 3;
     }
     zone(u, x, r, dur, fn, who) { this.zones.push({ x, r, t: dur, dur, fn, who, side: u.side, acc: 0, col: this.auraOf(u) }); }

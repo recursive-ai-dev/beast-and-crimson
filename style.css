@@ -538,11 +538,6 @@ img.px { image-rendering: pixelated; }
 .result-buttons { position: relative; display: flex; gap: 2vw; justify-content: center; }
 
 #rotate-hint { display: none; }
-@media (max-height: 420px) {
-  .slab { min-height: 52vh; padding: 6px; }
-  .slab p { font-size: 10px; }
-  .wb-info { font-size: 11px; }
-}
 
 /* =====================================================================
    Doc-completeness pass (BC HUD / BC Main Menu)
@@ -743,7 +738,6 @@ body[data-tribe="greed"] .molten:active { background: linear-gradient(#DAA520, #
   .bar { padding: 6px 10px 12px; }
   .bar h2 { font-size: 15px; }
   .bar .stone-btn { padding: 5px 9px; font-size: 10px; }
-  .missions { inset: 50px 2vw 2vh; }
   .mission .num { width: 22px; font-size: 11px; top: 5px; left: 5px; }
   .mission .tag { display: none; }
 }
@@ -982,8 +976,10 @@ select:focus-visible, summary:focus-visible { outline: 2px solid #ffe187; outlin
 #result::before { pointer-events: none; }
 
 @media (max-width: 1050px) {
-  .campaign-overview { gap: 18px; padding: 16px; grid-template-columns: 1.2fr auto; }
-  .campaign-metrics { display: none; }
+  .campaign-overview { gap: 14px 18px; padding: 16px; grid-template-columns: minmax(0, 1fr) auto; }
+  .campaign-metrics { grid-column: 1 / -1; order: 3; justify-content: flex-start; flex-wrap: wrap; gap: 10px 18px; padding-top: 10px; border-top: 1px solid #8b71462e; }
+  .campaign-metrics b { font-size: clamp(16px, 2.5vw, 22px); }
+  .metric-btn { padding: 4px 10px; }
   .wb-body { grid-template-columns: minmax(155px, .9fr) minmax(120px, .7fr) minmax(280px, 1.5fr); gap: 12px; }
   .lineup-strip { grid-template-columns: 110px repeat(5, minmax(0, 1fr)); }
   .lineup-member { justify-content: center; padding: 5px 10px; }
@@ -1094,6 +1090,7 @@ select:focus-visible, summary:focus-visible { outline: 2px solid #ffe187; outlin
   #campaign.active { display: flex; flex-direction: column; }
   .campaign-body { position: relative; inset: auto; min-height: 0; flex: 1; padding: 12px 16px max(20px, env(safe-area-inset-bottom)); gap: 18px; }
   .campaign-overview { grid-template-columns: 1fr; gap: 14px; padding: 18px; }
+  .campaign-metrics { justify-content: space-between; gap: 8px 12px; }
   .campaign-copy h3 { font-size: 25px; }
   .campaign-ready { flex-direction: row; justify-content: space-between; gap: 8px; }
   .mini-lineup img { width: 26px; height: 26px; }

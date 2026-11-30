@@ -25,6 +25,8 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
     for d in ("src", "assets"):
         for dirpath, _, filenames in os.walk(os.path.join(root, d)):
             for fn in filenames:
+                if fn.endswith(".ttf") or fn == "prompts.json":
+                    continue
                 full = os.path.join(dirpath, fn)
                 z.write(full, os.path.relpath(full, root))
 print(f"[OK] Built {out}")

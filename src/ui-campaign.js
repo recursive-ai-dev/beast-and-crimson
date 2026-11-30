@@ -15,7 +15,11 @@
   // Bundled biome paintings; elements without one keep their fallback look.
   const stagePath = (i) => `assets/art/stage-${String(i + 1).padStart(2, "0")}.png`;
   const stageArt = (i) => `url(${stagePath(i)})`;
-  const withArt = (el, i) => { const im = new Image(); im.onload = () => el.classList.add("has-art"); im.src = stagePath(i); return el; };
+  const withArt = (el, i) => {
+    if (BC.images["stage:" + i]?.naturalWidth) el.classList.add("has-art");
+    else BC.loadStageArt(i).then(im => { if (im && el.isConnected) el.classList.add("has-art"); });
+    return el;
+  };
   function lockIcon(tribe) {
     const d = h("div", { class: "lockicon" });
     d.innerHTML = `<svg viewBox="0 0 64 64">${LOCK_SVG[tribe]}</svg>`;
@@ -126,7 +130,7 @@
       h("h3", {}, `The Crown's Ledger (${total} Total Slain)`),
       grid,
       h("div", { class: "btns" },
-        h("button", { class: "stone-btn", onclick: () => { BC.sfx.click(); closeDialog(box, false); openHonours(); } }, "Honours"),
+        h("button", { class: "stone-btn", onclick: () => { BC.sfx.click(); closeDialog(box, true); openHonours(); } }, "Honours"),
         h("button", { class: "stone-btn", onclick: () => closeDialog(box) }, "Close"))));
     openDialog(box, () => closeDialog(box), ".btns button:last-child");
   }

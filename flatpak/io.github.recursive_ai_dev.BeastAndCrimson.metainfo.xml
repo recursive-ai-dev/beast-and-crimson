@@ -64,6 +64,11 @@
   </content_rating>
 
   <releases>
+    <release version="0.11.2" date="2026-11-30">
+      <description>
+        <p>Fixed misleading Ability Power values on non-scaling warriors, restored post-reveal menu typography, kept Honours reachable across narrow and portrait screens with clean focus return from the Ledger, enabled tap-to-preview on Runic Burns, improved HUD/audio polish, and trimmed redundant font assets from release packages.</p>
+      </description>
+    </release>
     <release version="0.11.1" date="2026-11-28">
       <description>
         <p>Overhauled the opening loading sanctuary and awakening ceremony, added etched intro letterbox and tapestry curtain transitions, upgraded dark-fantasy Web Audio SFX and story cues, and added stage-biome battle ambiences.</p>

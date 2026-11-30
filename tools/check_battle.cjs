@@ -193,6 +193,11 @@ console.log("[OK] Endless: champions return with their biome, and each new wave 
   near(preview.hp, baseBaron.hp * 1.2, 1e-6, "unitStats previews arbitrary burn without equipping");
   assert.deepEqual(BC.burnWastedStats("Warbeast Drummer", { buff: "abpwr", up: 15, debuff: "hp", down: 5 }), ["Ability Power"]);
   assert.deepEqual(BC.burnWastedStats("Baron", { buff: "abpwr", up: 15, debuff: "hp", down: 5 }), []);
+  for (const [name, unit] of Object.entries(BC.UNITS)) {
+    const readsAbpwr = /\bs\.abpwr\b/.test(unit.ability.run.toString());
+    if (unit.stats.abpwr > 0) assert.ok(readsAbpwr, `${name} lists abpwr=${unit.stats.abpwr} without reading u.s.abpwr`);
+    else assert.deepEqual(BC.burnWastedStats(name, { buff: "abpwr", up: 15, debuff: "hp", down: 5 }), ["Ability Power"]);
+  }
 
   // Safer forging: consumes 3 weakest unbound burns, never touches equipped burns
   BC.save.burns = [
@@ -233,5 +238,18 @@ console.log("[OK] Endless: champions return with their biome, and each new wave 
   assert.equal(texts[0].s, "35");
   for (let i = 0; i < 45; i++) b.text(20 + i * 20, 100 + (i % 2) * 30, String(i + 1), "#ff6b6b");
   assert.ok(b.fx.filter(f => f.kind === "text").length <= 32, "Floating text count is capped at 32");
+
+  // Full-HP healBase skips spam text; finish() forces a final HUD snapshot.
+  let forcedHud = false;
+  const hb = battle({ lineup: ["Baron"], onHud: (_, force) => { if (force) forcedHud = true; } });
+  hb.fx.length = 0;
+  hb.healBase(hb.player, 100);
+  assert.equal(hb.fx.filter(f => f.kind === "text").length, 0, "Full-HP healBase produces no floating text");
+  hb.player.hp -= 40;
+  hb.healBase(hb.player, 100);
+  assert.equal(hb.fx.find(f => f.kind === "text")?.s, "+40", "Damaged healBase shows actual repaired HP");
+  hb.finish(true);
+  assert.equal(forcedHud, true, "finish() forces a final HUD refresh");
+  hb.destroy();
 }
 console.log("[OK] Data integrity, burn preview/wasted-stat detection, safer forging, save transfer and text cap");

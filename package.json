@@ -1,6 +1,6 @@
 {
   "name": "beast-and-crimson",
-  "version": "0.11.1",
+  "version": "0.11.2",
   "description": "An offline dark fantasy lane battler. The game itself has no dependencies; these are development tools only.",
   "author": {
     "name": "recursive-ai-dev",
@@ -36,6 +36,8 @@
       "sw.js",
       "src/**/*",
       "assets/**/*",
+      "!assets/fonts/*.ttf",
+      "!assets/art/prompts.json",
       "electron/**/*"
     ],
     "asarUnpack": [

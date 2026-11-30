@@ -65,6 +65,8 @@ module.exports = async function checkAudio(browser, url, playwright) {
     await volume("ambienceVolume", 15); await gain("ambient", 0.15);
     await volume("masterVolume", 60); await gain("master", 0.6);
     assert.equal(await page.$eval("#pause-musicVolume", el => el.value), "40", "Settings and Pause stay in sync");
+    await page.evaluate(() => BC.audio.playUnitVoice("Baron"));
+    await page.waitForFunction(() => audioTest.tracks.some(t => t.src.includes("assets/voice/") && !t.paused));
     await page.click("#settings .opt-sound"); await gain("master", 0);
     await page.waitForFunction(() => audioTest.tracks.every(t => t.paused));
     await page.click("#settings .opt-sound"); await play("menu");
