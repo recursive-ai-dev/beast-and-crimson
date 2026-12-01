@@ -64,6 +64,11 @@
   </content_rating>
 
   <releases>
+    <release version="0.11.4" date="2026-12-01">
+      <description>
+        <p>Replaced canvas.toDataURL() UI icon slicing with a pure-JS PNG frame extractor so browser canvas fingerprinting protections (such as Firefox resistFingerprinting) no longer scramble mission, reward, Warband, and HUD icons; fixed campaign enemy preview integer scaling and result screen chest clearance, staggered reward pop-in, and fading loot particles.</p>
+      </description>
+    </release>
     <release version="0.11.3" date="2026-12-01">
       <description>
         <p>Fixed Spuea Bulwark barricade defense/rendering, stacked canvas tap selection, Royal Bribe and Shadowstalker boss guards, smart auto-cast timing, and Endless wave scaling and Wave 6 boss overlap; added sticky Warband burn comparison, burn locking, bulk Initiate's Seal salvage, tier filtering, and slot reordering; tuned mid-campaign pacing; added offline PWA audio byte-range caching, rapid voice-clip throttling, TTS unducking watchdog, and Electron sandbox/fullscreen support.</p>

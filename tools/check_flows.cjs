@@ -168,6 +168,27 @@ module.exports = async function checkFlows(browser, url, playwright) {
   }
   console.log("[OK] index.html opened from disk reaches the menu, renders icons, plays the story and battles, and plays music");
 
+  // ---- canvas-free icons survive fingerprinting protection -----------------
+  {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    context.setDefaultTimeout(15000);
+    await context.addInitScript((key) => {
+      localStorage.setItem(key, JSON.stringify({ tribe: "greed", seenIntro: true, progress: { greed: 4 }, tutorial: { battle: "skipped", burn: "skipped" }, settings: { sound: false, narration: false, ambience: false } }));
+      HTMLCanvasElement.prototype.toDataURL = () => "data:image/png;base64,POISONED";
+    }, KEY);
+    const page = await context.newPage();
+    await page.goto(url);
+    await settled(page, "menu");
+    assert.equal(await page.$$eval(".slab .sigil img", els => els.length === 3 && els.every(el => el.complete && el.naturalWidth === 96 && el.src.startsWith("data:image/png") && !el.src.includes("POISONED"))), true, "Tribe icons bypass canvas.toDataURL");
+    await page.click("#menu .start-btn"); await settled(page, "campaign");
+    assert.equal(await page.$$eval(".mission .foes img", els => els.length > 0 && els.every(el => el.complete && el.naturalWidth === 32 && !el.src.includes("POISONED"))), true, "Campaign mission foe icons render at 32px without canvas readback");
+    await page.click(".mission"); await page.click(".brief .btns button:last-child"); await settled(page, "battle");
+    await page.evaluate(() => { BC.currentBattle.enemy.hp = 0; }); await settled(page, "result");
+    assert.equal(await page.$$eval("#result .reward-card img", els => els.length > 0 && els.every(el => el.complete && el.naturalWidth === 64 && !el.src.includes("POISONED"))), true, "Result reward icons render at 64px without canvas readback");
+    await context.close();
+  }
+  console.log("[OK] Mission and reward icons render cleanly even when canvas.toDataURL() is poisoned");
+
   // ---- save safety ---------------------------------------------------------
   const stored = (page, key = KEY) => page.evaluate(key => localStorage.getItem(key), key);
   const saveStatus = page => page.$eval("#menu .save-status", el => ({ text: el.textContent, warning: el.classList.contains("save-warning") }));

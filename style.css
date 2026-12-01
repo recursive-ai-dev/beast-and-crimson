@@ -407,8 +407,8 @@ img.px { image-rendering: pixelated; }
   background: rgba(60,8,4,.85); border: 1px solid #b8860b; }
 .mission .plate { position: relative; padding: 8px 8px 9px; text-align: center; }
 .mission .name { font-family: var(--heading); font-weight: 700; font-size: clamp(10px, 1.35vw, 14px); line-height: 1.15; color: #f6ead2; text-shadow: 0 2px 3px #000; }
-.mission .foes { display: flex; gap: 2px; justify-content: center; margin-top: 4px; }
-.mission .foes img { width: clamp(16px, 2.2vw, 26px); filter: drop-shadow(0 1px 0 #000); }
+.mission .foes { display: flex; gap: 3px; justify-content: center; align-items: flex-end; margin-top: 4px; }
+.mission .foes img { width: 32px; height: 32px; flex: none; filter: drop-shadow(0 1px 0 #000); }
 .mission .tag { margin-top: 3px; font-size: 10px; letter-spacing: .08em; color: #ffb38a; font-style: italic; }
 .mission.locked { cursor: not-allowed; }
 .mission.locked.has-art { filter: grayscale(.85) brightness(.42) contrast(1.1); }
@@ -538,14 +538,14 @@ img.px { image-rendering: pixelated; }
 .stab { background: linear-gradient(#5a554f, #34302c); border: 2px solid #78706a; border-radius: 30px 30px 6px 6px; padding: 10px 16px; min-width: 110px; box-shadow: 0 6px 14px #000; }
 .stab b { display: block; font-size: clamp(18px, 3.4vw, 30px); color: #fff0d0; }
 .stab span { font-size: 12px; color: #c8b89a; letter-spacing: .1em; text-transform: uppercase; }
-.rewards { position: relative; margin: 3vh auto 2vh; min-height: 90px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.rewards { position: relative; margin: 3vh auto 2vh; padding-top: 28px; min-height: 90px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .chest-big { width: 70px; height: 52px; position: relative; background: linear-gradient(#8B4513 0 40%, #FFD700 40% 50%, #6b3410 50%); border: 3px solid #2a1a08; border-radius: 8px 8px 4px 4px; animation: chestPop .8s ease-out; }
-.chest-big::before { content: ""; position: absolute; left: 50%; top: -60px; width: 140px; height: 80px; transform: translateX(-50%); background: radial-gradient(ellipse at bottom, rgba(255,215,0,.8), transparent 70%); animation: glow 1.4s ease-in-out infinite alternate; }
-@keyframes chestPop { 0% { transform: scale(.2) rotate(-10deg); } 70% { transform: scale(1.15); } }
+.chest-big::before { content: ""; position: absolute; left: 50%; top: -46px; width: 140px; height: 68px; transform: translateX(-50%); background: radial-gradient(ellipse at bottom, rgba(255,215,0,.7), transparent 70%); animation: glow 1.4s ease-in-out infinite alternate; pointer-events: none; }
+@keyframes chestPop { 0% { opacity: 0; transform: scale(.7); } 70% { opacity: 1; transform: scale(1.06); } }
 @keyframes glow { to { opacity: .5; } }
 .reward-line { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-.reward-card { background: rgba(0,0,0,.55); border: 2px solid; border-radius: 6px; padding: 6px 10px; font-size: 13px; animation: chestPop .6s ease-out both; }
-.reward-card img { width: 40px; display: block; margin: 0 auto; }
+.reward-card { background: rgba(0,0,0,.55); border: 2px solid; border-radius: 6px; padding: 6px 10px; font-size: 13px; animation: chestPop .45s ease-out both; }
+.reward-card img { width: 64px; height: 64px; display: block; margin: -6px auto 0; }
 .result-buttons { position: relative; display: flex; gap: 2vw; justify-content: center; }
 
 #rotate-hint { display: none; }
@@ -666,15 +666,15 @@ body[data-tribe="greed"] .molten:active { background: linear-gradient(#DAA520, #
 .chest-big { background: linear-gradient(#FFD700 0 14%, #6b3410 14%); overflow: visible; }
 .chest-big .lid { position: absolute; left: -3px; right: -3px; top: -22px; height: 24px; border: 3px solid #2a1a08; border-radius: 12px 12px 2px 2px; background: linear-gradient(#a0561d, #8B4513 60%, #FFD700 60% 72%, #8B4513 72%); transform-origin: 50% 100%; animation: lidOpen .7s .25s ease-out both; }
 @keyframes lidOpen { to { transform: rotateX(70deg) translateY(-14px) rotate(-12deg); } }
-.coinfx { position: absolute; left: 50%; top: 40%; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff6b0, #FFD700 45%, #a07000); animation: spill 1.4s cubic-bezier(.2,.6,.4,1) both; }
-.coinfx.loot { width: 22px; height: 22px; border-radius: 0; background: none; }
-.coinfx.loot img { width: 100%; image-rendering: pixelated; }
-@keyframes spill { 0% { transform: translate(-50%, 0) scale(.4); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(calc(-50% + var(--dx)), var(--dy)) rotate(var(--r)) scale(1); opacity: 1; } }
+.coinfx { position: absolute; left: 50%; top: 40%; width: 9px; height: 9px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff6b0, #FFD700 45%, #a07000); animation: spill 1.4s cubic-bezier(.2,.6,.4,1) both; pointer-events: none; }
+.coinfx.loot { width: 32px; height: 32px; border-radius: 0; background: none; }
+.coinfx.loot img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+@keyframes spill { 0% { transform: translate(-50%, 0) scale(.4); opacity: 0; } 15% { opacity: 1; } 75% { opacity: 1; } 100% { transform: translate(calc(-50% + var(--dx)), var(--dy)) rotate(var(--r)) scale(.9); opacity: 0; } }
 .result-buttons .stone-btn { position: relative; padding-left: 38px; border-radius: 4px 4px 14px 14px; background-image: repeating-linear-gradient(45deg, rgba(0,0,0,.12) 0 2px, transparent 2px 6px), linear-gradient(#4a4642, #2a2725); }
 .result-buttons .glyph { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--fire); text-shadow: 0 0 6px var(--fire); }
-.chest-big + .reward-line { margin-top: 64px; }
+.chest-big + .reward-line { margin-top: 24px; }
 .reward-card { min-width: 130px; }
-.reward-card img { width: 44px; }
+.reward-card img { width: 64px; height: 64px; }
 .burn .glyph img { width: 44px; margin: -6px; }
 
 /* =====================================================================
@@ -1109,7 +1109,7 @@ select:focus-visible, summary:focus-visible { outline: 2px solid #ffe187; outlin
   .continue-campaign { white-space: normal; font-size: 10px; min-height: 42px; padding: 7px 10px; }
   .missions { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; grid-auto-rows: 210px; min-height: auto; flex: none; gap: 14px; }
   .mission .name { font-size: 14px; }
-  .mission .foes img { width: 24px; }
+  .mission .foes img { width: 32px; height: 32px; }
   .mission .tag { font-size: 11px; }
   .mission .num { width: 28px; font-size: 13px; }
   .brief { position: fixed; }
@@ -1172,7 +1172,7 @@ select:focus-visible, summary:focus-visible { outline: 2px solid #ffe187; outlin
   .result-subtitle { font-size: 10px; line-height: 1.6; margin-bottom: 20px; }
   .chest-big { display: none; }
   .chest-big + .reward-line { margin-top: 0; }
-  .rewards { margin: 20px 16px 10px; }
+  .rewards { margin: 20px 16px 10px; padding-top: 0; }
   .reward-line { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
   .reward-card { min-width: 0; max-width: none; padding: 12px 8px; font-size: 14px; }
   .new-warrior { grid-column: 1 / -1; }

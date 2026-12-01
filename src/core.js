@@ -456,6 +456,169 @@
     script.onload = script.onerror = () => { clearTimeout(timer); resolve(); };
     document.head.append(script);
   });
+  const ICON_GROUPS = new Set(["units", "bases", "enemies", "artifacts"]);
+  const rawSheets = {};
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  const crc32 = (bytes) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const adler32 = (bytes) => {
+    let a = 1, b = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      a = (a + bytes[i]) % 65521;
+      b = (b + a) % 65521;
+    }
+    return ((b << 16) | a) >>> 0;
+  };
+  function bytesFromDataUrl(src) {
+    const idx = src.indexOf(";base64,");
+    if (idx < 0) return null;
+    const bin = atob(src.slice(idx + 8));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  async function decodePngSheet(bytes) {
+    if (!bytes || bytes.length < 24 || typeof DecompressionStream === "undefined") return null;
+    const sig = [137, 80, 78, 71, 13, 10, 26, 10];
+    for (let i = 0; i < 8; i++) if (bytes[i] !== sig[i]) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let off = 8, w = 0, h = 0, bpp = 0, interlace = 0;
+    const idats = [];
+    while (off + 12 <= bytes.length) {
+      const len = view.getUint32(off);
+      const type = String.fromCharCode(bytes[off + 4], bytes[off + 5], bytes[off + 6], bytes[off + 7]);
+      if (off + 12 + len > bytes.length) return null;
+      const p = off + 8;
+      if (type === "IHDR" && len >= 13) {
+        w = view.getUint32(p);
+        h = view.getUint32(p + 4);
+        const depth = bytes[p + 8], ct = bytes[p + 9];
+        interlace = bytes[p + 12];
+        bpp = depth === 8 ? (ct === 6 ? 4 : ct === 2 ? 3 : ct === 4 ? 2 : ct === 0 ? 1 : 0) : 0;
+      } else if (type === "IDAT") {
+        idats.push(bytes.subarray(p, p + len));
+      } else if (type === "IEND") break;
+      off += 12 + len;
+    }
+    if (!w || !h || !bpp || interlace !== 0 || !idats.length) return null;
+    const total = idats.reduce((n, c) => n + c.length, 0);
+    const zlib = new Uint8Array(total);
+    let zOff = 0;
+    for (const c of idats) { zlib.set(c, zOff); zOff += c.length; }
+    const stream = new Response(zlib).body.pipeThrough(new DecompressionStream("deflate"));
+    const raw = new Uint8Array(await new Response(stream).arrayBuffer());
+    const stride = w * bpp;
+    if (raw.length < h * (stride + 1)) return null;
+    const px = new Uint8Array(h * stride);
+    const paeth = (a, b, c) => {
+      const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+      return (pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c);
+    };
+    for (let y = 0; y < h; y++) {
+      const rowIn = y * (stride + 1), rowOut = y * stride, f = raw[rowIn];
+      for (let x = 0; x < stride; x++) {
+        const a = x >= bpp ? px[rowOut + x - bpp] : 0;
+        const b = y > 0 ? px[rowOut - stride + x] : 0;
+        const c = (x >= bpp && y > 0) ? px[rowOut - stride + x - bpp] : 0;
+        let v = raw[rowIn + 1 + x];
+        if (f === 1) v = (v + a) & 255;
+        else if (f === 2) v = (v + b) & 255;
+        else if (f === 3) v = (v + ((a + b) >> 1)) & 255;
+        else if (f === 4) v = (v + paeth(a, b, c)) & 255;
+        px[rowOut + x] = v;
+      }
+    }
+    if (bpp === 4) return { w, h, rgba: px };
+    const rgba = new Uint8Array(w * h * 4);
+    for (let i = 0, j = 0; i < w * h; i++, j += bpp) {
+      const o = i * 4;
+      if (bpp === 3) { rgba[o] = px[j]; rgba[o + 1] = px[j + 1]; rgba[o + 2] = px[j + 2]; rgba[o + 3] = 255; }
+      else if (bpp === 2) { rgba[o] = rgba[o + 1] = rgba[o + 2] = px[j]; rgba[o + 3] = px[j + 1]; }
+      else { rgba[o] = rgba[o + 1] = rgba[o + 2] = px[j]; rgba[o + 3] = 255; }
+    }
+    return { w, h, rgba };
+  }
+  async function loadRawSheet(key, src) {
+    try {
+      let bytes = null;
+      if (src.startsWith("data:")) bytes = bytesFromDataUrl(src);
+      else if (typeof fetch === "function") {
+        const res = await fetch(src);
+        if (res && res.ok) bytes = new Uint8Array(await res.arrayBuffer());
+      }
+      const sheet = await decodePngSheet(bytes);
+      if (sheet) rawSheets[key] = sheet;
+    } catch {}
+  }
+  function encodePngIcon(sheet, frame, size, cell) {
+    cell = cell || sheet.h || 32;
+    const raw = new Uint8Array(size * (1 + size * 4));
+    const sx0 = (frame || 0) * cell;
+    for (let y = 0; y < size; y++) {
+      const rowOff = y * (1 + size * 4);
+      const sy = Math.floor((y * cell) / size);
+      if (sy >= sheet.h) continue;
+      for (let x = 0; x < size; x++) {
+        const sx = sx0 + Math.floor((x * cell) / size);
+        if (sx < 0 || sx >= sheet.w) continue;
+        const srcOff = (sy * sheet.w + sx) * 4;
+        const dstOff = rowOff + 1 + x * 4;
+        raw[dstOff] = sheet.rgba[srcOff];
+        raw[dstOff + 1] = sheet.rgba[srcOff + 1];
+        raw[dstOff + 2] = sheet.rgba[srcOff + 2];
+        raw[dstOff + 3] = sheet.rgba[srcOff + 3];
+      }
+    }
+    const maxBlock = 65535;
+    const blocks = Math.max(1, Math.ceil(raw.length / maxBlock));
+    const zlib = new Uint8Array(2 + blocks * 5 + raw.length + 4);
+    zlib[0] = 0x78; zlib[1] = 0x01;
+    let zOff = 2, rOff = 0;
+    for (let b = 0; b < blocks; b++) {
+      const len = Math.min(maxBlock, raw.length - rOff);
+      zlib[zOff++] = (b === blocks - 1) ? 1 : 0;
+      zlib[zOff++] = len & 0xff; zlib[zOff++] = (len >> 8) & 0xff;
+      const nlen = (~len) & 0xffff;
+      zlib[zOff++] = nlen & 0xff; zlib[zOff++] = (nlen >> 8) & 0xff;
+      zlib.set(raw.subarray(rOff, rOff + len), zOff);
+      zOff += len; rOff += len;
+    }
+    const zView = new DataView(zlib.buffer);
+    zView.setUint32(zOff, adler32(raw));
+    const chunk = (type, data) => {
+      const out = new Uint8Array(12 + data.length);
+      const v = new DataView(out.buffer);
+      v.setUint32(0, data.length);
+      for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+      out.set(data, 8);
+      v.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+      return out;
+    };
+    const ihdr = new Uint8Array(13);
+    const iView = new DataView(ihdr.buffer);
+    iView.setUint32(0, size); iView.setUint32(4, size);
+    ihdr[8] = 8; ihdr[9] = 6;
+    const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib), chunk("IEND", new Uint8Array(0))];
+    const totalLen = parts.reduce((n, p) => n + p.length, 0);
+    const png = new Uint8Array(totalLen);
+    let pOff = 0;
+    for (const p of parts) { png.set(p, pOff); pOff += p.length; }
+    let bin = "";
+    for (let i = 0; i < png.length; i++) bin += String.fromCharCode(png[i]);
+    return "data:image/png;base64," + btoa(bin);
+  }
+
   async function loadAssets(onProgress) {
     const M = window.BC_ASSETS;
     if (!M) throw new Error("assets/manifest.js missing — run tools/build_sprites.py");
@@ -464,10 +627,13 @@
     const inline = window.BC_INLINE_SPRITES || {};
     const jobs = [];
     for (const group of ["units", "bases", "enemies", "tiles", "keeps", "props", "artifacts"]) {
-      for (const [k, v] of Object.entries(M[group] || {})) jobs.push([group + ":" + k, inline[v.src] || "assets/" + v.src]);
+      for (const [k, v] of Object.entries(M[group] || {})) jobs.push([group, group + ":" + k, inline[v.src] || "assets/" + v.src]);
     }
     let done = 0;
-    return Promise.all(jobs.map(([key, src]) => loadImageWithRetry(src).then(({ ok, im }) => {
+    return Promise.all(jobs.map(([group, key, src]) => Promise.all([
+      loadImageWithRetry(src),
+      ICON_GROUPS.has(group) ? loadRawSheet(key, src) : Promise.resolve(),
+    ]).then(([{ ok, im }]) => {
       images[key] = im;
       if (!ok) assetWarnings.push(key);
       done++;
@@ -502,12 +668,14 @@
     ctx.restore();
   }
 
-  /** A frame as a data-URL canvas for DOM buttons. */
+  /** A frame as a data-URL icon for DOM buttons (canvas-free when PNG bytes are decoded). */
   const iconCache = {};
   const BLANK_ICON = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
   function iconURL(key, frame, size) {
     const id = key + ":" + frame + ":" + size;
     if (iconCache[id]) return iconCache[id];
+    const sheet = rawSheets[key];
+    if (sheet) return (iconCache[id] = encodePngIcon(sheet, frame, size, 32));
     const c = document.createElement("canvas");
     c.width = c.height = size;
     const g = c.getContext("2d");

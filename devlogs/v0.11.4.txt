@@ -1,0 +1,21 @@
+Beast and Crimson - v0.11.4 Devlog
+
+Date: 2026-12-01
+
+---
+
+Cross-Browser & Privacy-Browser Icon Rendering
+
+- Replaced canvas.toDataURL() UI icon slicing in src/core.js with a pure-JS PNG frame extractor (decodePngSheet / encodePngIcon) for units, tribe Totem bases, enemies, and Runic Burn artifacts.
+- Browsers and extensions that block or poison canvas readback (including Firefox privacy.resistFingerprinting, LibreWolf, and canvas fingerprinting blockers) now display crisp Menu sigils, Campaign mission previews, Warband portraits, battle deck buttons, and Result reward icons instead of striped/blank canvas placeholders.
+- Added an automated regression test in tools/check_flows.cjs verifying Menu, Campaign mission, and Result reward icon rendering when canvas.toDataURL() is poisoned.
+
+---
+
+Mission & Reward Screen Polish
+
+- Sized Campaign mission enemy previews (.mission .foes img) at exact 32x32 (1:1) on desktop and portrait viewports so narrow pixel-art enemy sprites no longer lose columns under sub-1x nearest-neighbor downscaling.
+- Updated Result chest and reward animations in style.css and src/ui-battle.js: added chest top clearance below the stat tablets, hid delayed reward cards cleanly prior to pop-in instead of showing shrunk/tilted thumbnails, upscaled reward burn/achievement icons to crisp 64x64 (2x), and faded out bursting coins and 32px loot particles instead of leaving them frozen mid-air.
+- Bumped service worker cache name to beast-and-crimson-v0.11.4 so hosted web builds refresh cleanly.
+
+Available on itch.io (Web HTML5 + Linux AppImage) and GitHub Releases (.AppImage, .deb, .rpm).

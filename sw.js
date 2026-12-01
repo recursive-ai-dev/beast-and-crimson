@@ -1,7 +1,7 @@
 /* Offline cache for hosted web builds (ignored on file:// and desktop shells). */
 "use strict";
 
-const CACHE_NAME = "beast-and-crimson-v0.11.3";
+const CACHE_NAME = "beast-and-crimson-v0.11.4";
 const cachingAudio = new Set();
 
 async function rangeResponse(req, cached) {
