@@ -10,7 +10,7 @@
     v: SAVE_VERSION, tribe: null, seenIntro: false, lastPlayed: 0, nextId: 1,
     progress: { offense: 0, defense: 0, greed: 0 },
     endless: { offense: 0, defense: 0, greed: 0 },
-    lineup: {}, burns: [], equipped: {}, ash: 0, bestiary: {}, newUnits: [],
+    lineup: {}, burns: [], lockedBurns: [], equipped: {}, ash: 0, bestiary: {}, newUnits: [],
     tutorial: { battle: "deploy", burn: "equip" },
     settings: { sound: true, masterVolume: 0.8, musicVolume: 0.55, effectsVolume: 0.8, ambienceVolume: 0.4, autocast: false, narration: true, ambience: true, speed: 1, motion: "system", burnFilter: "all", burnSort: "tier" },
     achievements: {},
@@ -36,7 +36,7 @@
     out.settings.speed = settings.speed === 2 ? 2 : 1;
     out.settings.scene = settings.scene === 1 ? 1 : 0;
     out.settings.motion = ["system", "reduced", "full"].includes(settings.motion) ? settings.motion : "system";
-    out.settings.burnFilter = settings.burnFilter === "unbound" || Object.hasOwn(BC.BURN_STATS, settings.burnFilter) ? settings.burnFilter : "all";
+    out.settings.burnFilter = settings.burnFilter === "unbound" || /^tier:[0-6]$/.test(settings.burnFilter) || Object.hasOwn(BC.BURN_STATS, settings.burnFilter) ? settings.burnFilter : "all";
     out.settings.burnSort = ["tier", "buff", "quality"].includes(settings.burnSort) ? settings.burnSort : "tier";
     out.ash = count(src.ash);
     const ids = new Set();
@@ -48,6 +48,7 @@
       return true;
     }).map(({ id, tier, buff, up, debuff, down }) => ({ id, tier, buff, up, debuff, down }));
     out.nextId = out.burns.reduce((max, b) => Math.max(max, b.id + 1), Math.max(1, count(src.nextId)));
+    out.lockedBurns = [...new Set((Array.isArray(src.lockedBurns) ? src.lockedBurns : []).filter(id => ids.has(id)))];
     const equipped = new Set();
     for (const [name, id] of Object.entries(record(src.equipped))) if (Object.hasOwn(BC.UNITS, name) && ids.has(id) && !equipped.has(id)) {
       out.equipped[name] = id; equipped.add(id);
@@ -112,6 +113,7 @@
     let stored;
     try { stored = parseSave(e.newValue); } catch (err) { return; }
     if (stored.v > SAVE_VERSION) { readOnly = true; BC.saveNotice = "newer"; }
+    else { readOnly = false; if (BC.saveNotice === "newer") BC.saveNotice = ""; }
     const tribe = save.tribe;
     save = normalizeSave(stored);
     if (tribe) save.tribe = tribe;
@@ -263,24 +265,66 @@
     return { up: upTxt, down: dnTxt };
   };
 
+  function burnQuality(b) {
+    const u = BC.BURN_STATS[b.buff]?.up, d = BC.BURN_STATS[b.debuff]?.down;
+    const upScale = BC.TIER_UP[b.tier] || 1, dnScale = BC.TIER_DOWN[b.tier] || 1;
+    const upPct = u ? (b.up / upScale - u[0]) / Math.max(1e-6, u[1] - u[0]) : 0;
+    const dnPct = d ? (b.down / dnScale - d[0]) / Math.max(1e-6, d[1] - d[0]) : 0;
+    return upPct - dnPct;
+  }
+
+  function isBurnLocked(id) {
+    return Array.isArray(save.lockedBurns) && save.lockedBurns.includes(id);
+  }
+
+  function toggleBurnLock(id) {
+    if (!save.burns.some(b => b.id === id)) return false;
+    save.lockedBurns = Array.isArray(save.lockedBurns) ? save.lockedBurns : [];
+    const idx = save.lockedBurns.indexOf(id);
+    if (idx >= 0) save.lockedBurns.splice(idx, 1);
+    else save.lockedBurns.push(id);
+    persist();
+    return idx < 0;
+  }
+
   function salvageBurn(id) {
     const idx = save.burns.findIndex(b => b.id === id);
     if (idx < 0) return 0;
     const b = save.burns[idx];
     const ash = (b.tier + 1) * 2;
     save.burns.splice(idx, 1);
+    if (Array.isArray(save.lockedBurns)) save.lockedBurns = save.lockedBurns.filter(x => x !== id);
     for (const k of Object.keys(save.equipped)) if (save.equipped[k] === id) delete save.equipped[k];
     save.ash = (save.ash || 0) + ash;
     persist();
     return ash;
   }
 
+  function salvageUnboundByTier(maxTier) {
+    const eqIds = new Set(Object.values(save.equipped));
+    const locked = new Set(save.lockedBurns || []);
+    let ash = 0, count = 0;
+    save.burns = save.burns.filter(b => {
+      if (b.tier <= maxTier && !eqIds.has(b.id) && !locked.has(b.id)) {
+        ash += (b.tier + 1) * 2;
+        count++;
+        return false;
+      }
+      return true;
+    });
+    if (!count) return { count: 0, ash: 0 };
+    save.ash = (save.ash || 0) + ash;
+    persist();
+    return { count, ash };
+  }
+
   function fuseCandidates(tier) {
     if (!Number.isInteger(tier) || tier < 0 || tier >= 5) return [];
     const eqIds = new Set(Object.values(save.equipped));
-    const pool = save.burns.filter(b => b.tier === tier && !eqIds.has(b.id));
+    const locked = new Set(save.lockedBurns || []);
+    const pool = save.burns.filter(b => b.tier === tier && !eqIds.has(b.id) && !locked.has(b.id));
     if (pool.length < 3) return [];
-    return pool.slice().sort((a, b) => (a.up - a.down) - (b.up - b.down) || a.id - b.id).slice(0, 3);
+    return pool.slice().sort((a, b) => burnQuality(a) - burnQuality(b) || a.id - b.id).slice(0, 3);
   }
 
   function fuseBurns(tier, rand) {
@@ -288,6 +332,7 @@
     if (candidates.length < 3) return null;
     const drop = new Set(candidates.map(b => b.id));
     save.burns = save.burns.filter(b => !drop.has(b.id));
+    if (Array.isArray(save.lockedBurns)) save.lockedBurns = save.lockedBurns.filter(id => !drop.has(id));
     for (const k of Object.keys(save.equipped)) if (drop.has(save.equipped[k])) delete save.equipped[k];
     const forged = makeBurn(tier + 1, rand);
     save.burns.push(forged);
@@ -327,14 +372,15 @@
     }
     if (endless) {
       const waves = st.waves || 1;
-      save.endless[tribe] = Math.max(save.endless[tribe] || 0, waves);
-      const burnCount = waves >= 2 ? Math.floor(waves / 2) : 0;
+      const active = (st.kills || 0) > 0 || (st.deployed || 0) > 0 || Object.values(st.killedByType || {}).some(v => v > 0);
+      if (active) save.endless[tribe] = Math.max(save.endless[tribe] || 0, waves);
+      const burnCount = active && waves >= 2 ? Math.floor(waves / 2) : 0;
       for (let i = 0; i < burnCount; i++) {
         const b = makeBurn(rollTier(Math.min(9, waves), rand), rand);
         save.burns.push(b);
         outcome.rewards.push({ kind: "burn", burn: b });
       }
-      const ashGain = waves >= 2 ? (waves - 1) * 2 : 0;
+      const ashGain = active && waves >= 2 ? (waves - 1) * 2 : 0;
       if (ashGain > 0) {
         save.ash = (save.ash || 0) + ashGain;
         outcome.rewards.push({ kind: "ash", amount: ashGain });
@@ -771,9 +817,10 @@
     } };
   }
   // Tribe narration: a guttural, whispering voice that warns rather than describes.
-  let utterance = null, pendingVoice = null;
+  let utterance = null, pendingVoice = null, narrateWatchdog = null;
   function cancelNarration() {
     utterance = null;
+    clearTimeout(narrateWatchdog); narrateWatchdog = null;
     if (pendingVoice) { pendingVoice(); pendingVoice = null; }
     if (window.speechSynthesis) speechSynthesis.cancel();
     BC.audio?.duckNarration(false);
@@ -786,8 +833,18 @@
     const u = new SpeechSynthesisUtterance(text);
     utterance = u;
     u.pitch = 0.1; u.rate = 0.72; u.volume = 0.9 * save.settings.masterVolume;
-    u.onstart = () => { if (utterance === u) BC.audio?.duckNarration(true); };
-    u.onend = u.onerror = () => { if (utterance === u) { utterance = null; BC.audio?.duckNarration(false); } };
+    const finishUtterance = () => {
+      if (utterance !== u) return;
+      clearTimeout(narrateWatchdog); narrateWatchdog = null;
+      utterance = null; BC.audio?.duckNarration(false);
+    };
+    u.onstart = () => {
+      if (utterance !== u) return;
+      BC.audio?.duckNarration(true);
+      clearTimeout(narrateWatchdog);
+      narrateWatchdog = setTimeout(finishUtterance, Math.max(4000, text.length * 160 + 2500));
+    };
+    u.onend = u.onerror = finishUtterance;
     const speak = () => {
       if (utterance !== u) return;
       if (pendingVoice) { pendingVoice(); pendingVoice = null; }
@@ -814,6 +871,7 @@
       if (!Object.hasOwn(BC.TRIBES, u.tribe)) errs.push(`Unit ${name} has unknown tribe ${u.tribe}`);
       if (!BC.LORE[name]) errs.push(`Unit ${name} missing lore`);
       if (!u.ability || typeof u.ability.run !== "function") errs.push(`Unit ${name} missing ability`);
+      if (u.ability?.autoReady && typeof u.ability.autoReady !== "function") errs.push(`Unit ${name} invalid autoReady`);
       for (const k of Object.keys(BC.BURN_STATS)) if (!Number.isFinite(u.stats[k])) errs.push(`Unit ${name} missing stat ${k}`);
     }
     BC.STAGES.forEach((s, i) => {
@@ -830,7 +888,7 @@
     save, persist, resetSave, exportSave, importSave, normalizeSave, validateData,
     tribeUnits, unlockedUnits, mercenaryUnits, lineup, addToLineup, fillLineup,
     advanceTutorial, skipTutorial, resetTutorial, makeRng,
-    makeBurn, rollTier, unitStats, burnText, burnWastedStats, salvageBurn, fuseCandidates, fuseBurns, rerollBurn, resolveBattleRewards,
+    makeBurn, rollTier, unitStats, burnText, burnWastedStats, burnQuality, isBurnLocked, toggleBurnLock, salvageBurn, salvageUnboundByTier, fuseCandidates, fuseBurns, rerollBurn, resolveBattleRewards,
     images, assetWarnings, loadImageWithRetry, loadAssets, loadStageArt, drawFrame, iconURL, sfx, ambience, narrate, narrating, cancelNarration,
   });
 })();

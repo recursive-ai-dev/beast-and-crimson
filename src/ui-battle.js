@@ -212,7 +212,7 @@
         }
         lastGoldShown = gFloor;
         setText(goldValEl, gFloor);
-        setText(timeEl, fmtTime(B.t));
+        setText(timeEl, B.endless ? `${fmtTime(B.t)} · Next ${Math.max(1, Math.ceil(B.waveT))}s` : fmtTime(B.t));
         const curHp = Math.max(0, Math.ceil(B.player.hp)), maxHp = Math.round(B.player.max);
         const curKeep = Math.max(0, Math.ceil(B.enemy.hp)), maxKeep = Math.round(B.enemy.max);
         setClass(hpBarEl, "critical", B.player.hp / B.player.max <= .25);

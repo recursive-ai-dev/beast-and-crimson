@@ -59,7 +59,7 @@
       this.fxRandom = BC.makeRng(this.seed ^ 0x9E3779B9);
       this._accum = 0;
       this.slots = this.lineup.map(name => ({ name, stats: BC.unitStats(name, opts.tribe), cd: 0 }));
-      this.stats = { kills: 0, killedByType: {}, goldEarned: 0, deployed: 0, abilities: 0, lost: 0, dmg: 0, baseDmg: 0, bossKilled: false, waves: 1 };
+      this.stats = { kills: 0, killedByType: {}, goldEarned: 0, deployed: 0, abilities: 0, lost: 0, dmg: 0, baseDmg: 0, bossKilled: false, waves: 1, keepsBroken: 0 };
       this.embers = [];
       this.weather = [];
       this.shakeT = 0;
@@ -233,11 +233,11 @@
       }
       this.fx = this.fx.filter(f => f.t < f.dur);
 
+      if (this.player.hp <= 0) return this.finish(false);
       if (this.enemy.hp <= 0) {
         if (this.endless) this.advanceEndlessWave(true);
         else return this.finish(true);
       }
-      if (this.player.hp <= 0) return this.finish(false);
     }
 
     updateWeather(dt) {
@@ -270,6 +270,7 @@
         pool,
       });
       if (keepBroken) {
+        this.stats.keepsBroken++;
         this.enemy.max = Math.round(1400 * Math.pow(1.35, this.wave - 1));
         this.enemy.hp = this.enemy.max;
         this.healBase(this.player, this.player.max * 0.25);
@@ -279,6 +280,11 @@
           const g = this.spawnEnemy(pool[this.rnd(pool.length)]);
           g.x -= i * 14;
         }
+      } else {
+        const nextMax = Math.round(1400 * Math.pow(1.35, this.wave - 1));
+        const frac = Math.max(0, Math.min(1, this.enemy.hp / Math.max(1, this.enemy.max)));
+        this.enemy.max = nextMax;
+        this.enemy.hp = Math.max(1, Math.round(nextMax * frac));
       }
       this.bg = this.renderBackground();
       this.loadBackdrop();
@@ -286,8 +292,9 @@
         this.shake(3, 0.35);
         this.burst(KEEP_X - 18, LANE_Y - 34, "#ff9f1c", 16, "sparks");
       }
-      if (this.wave % 3 === 0) {
-        const b = this.spawnEnemy(this.wave % 6 === 0 ? "king" : "golem", { scale: 1.5, hpMul: 1.35, dmgMul: 1.15, bountyMul: 1.5, championName: this.wave % 6 === 0 ? "The Collector King" : "Iron Colossus" });
+      if (this.wave % 3 === 0 && !st.midBoss && !st.boss) {
+        const isKing = this.wave % 6 === 0;
+        const b = this.spawnEnemy(isKing ? "king" : "golem", { scale: 1.5, hpMul: 1.35, dmgMul: 1.15, bountyMul: 1.5, championName: isKing ? "The Collector King" : "Iron Colossus" });
         b.yOff = -4;
         this.burst(b.x, LANE_Y - 12, "#ff6a1a", 16, "pillar");
         this.shake(2.5, 0.35);
@@ -569,6 +576,7 @@
 
     cast(u, auto, quiet = false) {
       if (!u.ability || u.abT > 0 || u.dead || this.paused || this.over) return false;
+      if (auto && u.ability.autoReady && !u.ability.autoReady(this, u)) return false;
       this._src = u.ability.name;
       this._caster = u;
       const r = u.ability.run(this, u);
@@ -688,10 +696,11 @@
     }
     hurtSelf(u, amt) { u.hp = Math.max(1, u.hp - amt); u.flash = 0.2; }
     decoy(u, x, hp) {
-      const b = Object.assign({}, u.base, { hp, dmg: 0, def: 0, rec: 0 });
+      const b = Object.assign({}, u.base, { hp, dmg: 0, def: u.base?.def || 0, rec: 0 });
       const clampedX = Math.max(BASE_X, Math.min(KEEP_X, x));
       const d = this.mk({ side: u.side, kind: "decoy", name: u.name, base: b, x: clampedX, dir: u.dir, sprite: u.sprite, life: 10 });
       d.yOff = u.yOff + 3;
+      return d;
     }
     zone(u, x, r, dur, fn, who) { this.zones.push({ x, r, t: dur, dur, fn, who, side: u.side, acc: 0, col: this.auraOf(u) }); }
     revive(u, frac) {
@@ -784,15 +793,20 @@
       const r = this.cv.getBoundingClientRect();
       const x = (ev.clientX - r.left) * W / r.width;
       const y = (ev.clientY - r.top) * H / r.height;
-      let best = null, bd = 22;
+      const near = [];
       for (const e of this.ents) {
         if (e.dead || e.side !== "player" || !e.ability) continue;
         const d = Math.hypot(e.x - x, (LANE_Y - 16 + e.yOff) - y);
-        if (d < bd && (e.abT === 0 || !best)) { bd = d; best = e; }
+        if (d < 22) near.push({ e, d });
       }
-      if (best) {
-        if (best.abT > 0) this.toast(best.ability.name + " ready in " + Math.ceil(best.abT) + "s");
-        else this.cast(best, false);
+      near.sort((a, b) => a.d - b.d);
+      const ready = near.filter(n => n.e.abT === 0).map(n => n.e);
+      if (ready.length) {
+        for (const u of ready) if (this.cast(u, false, true)) return;
+        this.toast(this.abilityFailure(ready[0]));
+      } else if (near.length) {
+        const best = near[0].e;
+        this.toast(best.ability.name + " ready in " + Math.ceil(best.abT) + "s");
       } else if (x < BASE_X + 38 && y > LANE_Y - 90 && y < LANE_Y + 10) {
         this.castSpell(false);
       }
@@ -1026,17 +1040,17 @@
           }
         }
       }
-      // Active champion / Collector King health banner on canvas
-      const boss = this.ents.find(e => !e.dead && e.side === "enemy" && (e.def?.boss || e.championName));
-      if (boss) {
-        const bw = 132, bx = Math.round(W / 2 - bw / 2), by = 33;
+      // Active champion / Collector King health banners on canvas
+      const bosses = this.ents.filter(e => !e.dead && e.side === "enemy" && (e.def?.boss || e.championName)).slice(0, 2);
+      bosses.forEach((boss, idx) => {
+        const bw = 132, bx = Math.round(W / 2 - bw / 2), by = 33 + idx * 11;
         const pct = Math.max(0, Math.min(1, boss.hp / boss.s.hp));
         g.fillStyle = "rgba(8,4,4,0.82)"; g.fillRect(bx - 2, by - 1, bw + 4, 9);
         g.strokeStyle = boss.def?.boss ? "#FFD700" : "#ff9f1c"; g.strokeRect(bx - 1.5, by - 0.5, bw + 3, 8);
         g.fillStyle = boss.def?.boss ? "#c81d25" : "#d96b27"; g.fillRect(bx, by + 1, Math.round(bw * pct), 5);
         g.fillStyle = "#fff3d6"; g.font = "bold 6px monospace"; g.textAlign = "center";
         g.fillText((boss.championName || "CHAMPION").toUpperCase(), W / 2, by + 5.5);
-      }
+      });
       g.restore();
       if (this.paused) { g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(0, 0, W, H); }
     }
@@ -1078,12 +1092,18 @@
       let frame;
       if (e.kind === "enemy") {
         frame = e.anim === "attack" ? 4 + Math.min(3, Math.floor(e.animT * 10)) : Math.floor(e.age * 6) % 4;
+      } else if (e.kind === "decoy" && e.base?.move === 0) {
+        frame = 0;
       } else {
         frame = e.anim === "attack" && e.animT < 0.5 ? 4 + Math.min(4, Math.floor(e.animT * 10)) : Math.floor(e.age * 4) % 4;
       }
       if (e.dead) g.globalAlpha = Math.max(0, e.deathT / 0.4);
-      if (e.kind === "decoy") g.globalAlpha = 0.45 + 0.1 * Math.sin(this.t * 10);
+      if (e.kind === "decoy") g.globalAlpha = e.base?.move === 0 ? 0.92 : 0.45 + 0.1 * Math.sin(this.t * 10);
       BC.drawFrame(g, e.sprite, frame, x, y - bob, sc, flip);
+      if (e.kind === "decoy" && e.base?.move === 0 && !e.dead) {
+        g.strokeStyle = "#87CEEB"; g.globalAlpha = 0.7;
+        g.strokeRect(Math.round(drawX - 11), Math.round(y + 4), 22, 24);
+      }
       if (e.flash > 0 && !e.dead) {
         g.globalCompositeOperation = "lighter"; g.globalAlpha = 0.5;
         BC.drawFrame(g, e.sprite, frame, x, y - bob, sc, flip);

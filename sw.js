@@ -1,7 +1,36 @@
 /* Offline cache for hosted web builds (ignored on file:// and desktop shells). */
 "use strict";
 
-const CACHE_NAME = "beast-and-crimson-v0.11.2";
+const CACHE_NAME = "beast-and-crimson-v0.11.3";
+const cachingAudio = new Set();
+
+async function rangeResponse(req, cached) {
+  const buf = await cached.arrayBuffer();
+  const total = buf.byteLength;
+  const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get("range") || "");
+  if (!m) return new Response(buf, { status: 200, headers: cached.headers });
+  const start = Number(m[1]);
+  const end = m[2] ? Math.min(Number(m[2]), total - 1) : total - 1;
+  if (start < 0 || start > end || start >= total) {
+    return new Response("", { status: 416, headers: { "Content-Range": `bytes */${total}` } });
+  }
+  const headers = new Headers(cached.headers);
+  headers.set("Content-Range", `bytes ${start}-${end}/${total}`);
+  headers.set("Content-Length", String(end - start + 1));
+  headers.set("Accept-Ranges", "bytes");
+  return new Response(buf.slice(start, end + 1), { status: 206, statusText: "Partial Content", headers });
+}
+
+function cacheFullAsset(url) {
+  if (cachingAudio.has(url)) return Promise.resolve();
+  cachingAudio.add(url);
+  return fetch(new Request(url, { mode: "same-origin" }))
+    .then((res) => (res && res.status === 200 && res.type === "basic"
+      ? caches.open(CACHE_NAME).then((cache) => cache.put(url, res))
+      : null))
+    .catch(() => {})
+    .finally(() => { cachingAudio.delete(url); });
+}
 const CORE_SHELL = [
   "./",
   "./index.html",
@@ -49,8 +78,16 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
-  // Streamed range requests (e.g. MP3 audio seeking/looping) bypass synthetic 200 cache responses.
-  if (req.headers.has("range")) return;
+  if (req.headers.has("range")) {
+    event.respondWith(
+      caches.match(req.url).then((cached) => {
+        if (cached) return rangeResponse(req, cached);
+        event.waitUntil(cacheFullAsset(req.url));
+        return fetch(req);
+      })
+    );
+    return;
+  }
   event.respondWith(
     caches.match(req).then((cached) => {
       if (cached) return cached;

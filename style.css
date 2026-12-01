@@ -426,7 +426,9 @@ img.px { image-rendering: pixelated; }
 .brief h3:first-child, .brief .brief-art:not(.has-art) + h3 { margin-top: 14px; }
 .brief .lore { font-style: italic; }
 .brief .foes { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
-.brief .foes img { width: 40px; height: 40px; background: rgba(0,0,0,.15); border-radius: 4px; }
+.brief .foes img { width: 40px; height: 40px; background: rgba(0,0,0,.15); border-radius: 4px; display: block; }
+.foe-chip, .mini-chip { padding: 0; border: 0; background: none; border-radius: 4px; cursor: pointer; display: inline-flex; }
+.ledger-traits { color: #8B0000; font-size: 11px; }
 .brief .btns { display: flex; gap: 10px; justify-content: flex-end; margin-bottom: 14px; }
 .brief .ledger-box { padding: 10px 14px; }
 
@@ -476,6 +478,15 @@ img.px { image-rendering: pixelated; }
 .burn .owner { margin-left: auto; font-size: 10px; color: #a99; text-align: right; }
 .lineup-count { color: #d8c8a8; }
 .wb-actions { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.wb-actions .lineup-action { flex: 1 1 140px; }
+.wb-actions .slot-move { flex: 0 0 auto; padding: 8px 10px; font-size: 11px; }
+.burn-preview { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 5px 10px; align-items: center; margin: 4px 0 8px; padding: 8px 10px; border: 1px solid #8b7146; border-radius: 6px; background: rgba(20, 14, 10, .96); font-size: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, .55); }
+.burn-preview strong { color: #f1d7a4; margin-right: 4px; }
+.burn-preview .up { color: #7dff8a; font-weight: 600; }
+.burn-preview .down { color: #ff7d7d; font-weight: 600; }
+.burn-preview .burn-wasted { color: #f6b24a; }
+.burn.locked { border-color: #6b8eb8; }
+.burn-lock.active { color: #9ad1ff; border-color: #6b8eb8; background: rgba(70, 130, 180, .2); }
 
 /* ---------- battle ---------- */
 #battle { background: #000; }
@@ -893,7 +904,8 @@ select:focus-visible, summary:focus-visible { outline: 2px solid #ffe187; outlin
 .ability-box { padding: 10px 12px; line-height: 1.4; }
 .ability-box b { display: block; color: #ebd4aa; margin-bottom: 3px; }
 .scroll { font-size: 14px; color: #d6bd8b; margin: 18px 4px; mask-image: none; -webkit-mask-image: none; }
-.wb-actions .stone-btn { width: 100%; padding: 10px; font-size: 11px; }
+.wb-actions .stone-btn { padding: 10px; font-size: 11px; }
+.wb-actions .lineup-action { width: auto; }
 .lineup-help, .warband-guide { padding: 10px 12px; font-size: 14px; background: #2b2216; border-color: #79633c88; }
 .burn-head { margin: 22px 0 10px; }
 .burn-tools select, .burn-tools button { min-height: 36px; font-size: 12px; max-width: 100%; }

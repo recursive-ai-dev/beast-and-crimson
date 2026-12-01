@@ -251,5 +251,94 @@ console.log("[OK] Endless: champions return with their biome, and each new wave 
   hb.finish(true);
   assert.equal(forcedHud, true, "finish() forces a final HUD refresh");
   hb.destroy();
+
+  // Spuea Bulwark keeps its barricade defense; Royal Bribe ignores champions and clears DoTs; Shadowstalker does not one-shot bosses.
+  const bulwark = new BC.Battle(mockCanvas(), { tribe: "defense", stage: 0, lineup: ["Totem Shieldbearer"], onEnd: noop });
+  bulwark.deploy(0);
+  bulwark.castSpell(false);
+  const wall = bulwark.ents.find(e => e.kind === "decoy");
+  assert.equal(wall.s.def, 18, "Spuea Bulwark barricade retains its defense stat");
+  bulwark.destroy();
+
+  const bribe = new BC.Battle(mockCanvas(), { tribe: "greed", stage: 5, lineup: ["Golden Totemist"], onEnd: noop });
+  const champ = bribe.spawnEnemy("golem", { championName: "Foundry Colossus" });
+  const regular = bribe.spawnEnemy("collector");
+  bribe.status(regular, "poison", 5, 20);
+  bribe.status(regular, "slow", 4, 0.5);
+  assert.equal(bribe.castSpell(false), true);
+  assert.equal(champ.side, "enemy", "Royal Bribe must not convert mid-boss champions");
+  assert.equal(regular.side, "player", "Royal Bribe converts regular enemies");
+  assert.equal(regular.status.poison, undefined, "Royal Bribe clears hostile DoTs on converted allies");
+  assert.equal(regular.status.slow, undefined, "Royal Bribe clears slow on converted allies");
+  bribe.destroy();
+
+  const stalk = new BC.Battle(mockCanvas(), { tribe: "offense", stage: 9, lineup: ["Shadowstalker"], onEnd: noop });
+  const sin = stalk.spawnUnit("Shadowstalker", stalk.slots[0].stats, 200); sin.abT = 0;
+  const king = stalk.spawnEnemy("king", { x: 240 });
+  king.hp = king.s.hp * 0.2;
+  assert.equal(stalk.cast(sin, false), true);
+  assert.equal(king.dead, false, "Silent Death must not one-shot bosses below 25% HP");
+  stalk.destroy();
+
+  // Canvas tap prefers a ready unit over a closer cooling unit within the tap radius.
+  const tap = new BC.Battle(mockCanvas(), { tribe: "greed", stage: 0, lineup: ["Golden Totemist", "Baron"], onEnd: noop });
+  const cooling = tap.spawnUnit("Golden Totemist", tap.slots[0].stats, 100); cooling.abT = 5; cooling.yOff = 0;
+  const ready = tap.spawnUnit("Baron", tap.slots[1].stats, 110); ready.abT = 0; ready.yOff = 0;
+  tap.onPointer({ clientX: 101, clientY: 174 });
+  assert.ok(ready.abT > 0, "Canvas tap triggers ready unit over closer cooling unit");
+  assert.equal(cooling.abT, 5);
+  tap.destroy();
+
+  // Smart auto-cast skips out-of-combat heals/decoys while manual casts still run.
+  const smart = new BC.Battle(mockCanvas(), { tribe: "defense", stage: 0, lineup: ["Healing Shaman", "Illusion Weaver"], autocast: true, onEnd: noop });
+  const healer = smart.spawnUnit("Healing Shaman", smart.slots[0].stats, 80); healer.abT = 0; healer.age = 1;
+  const weaver = smart.spawnUnit("Illusion Weaver", smart.slots[1].stats, 80); weaver.abT = 0; weaver.age = 1;
+  smart.updateEnt(healer, 1 / 60); smart.updateEnt(weaver, 1 / 60);
+  assert.equal(healer.abT, 0, "Auto-cast holds Feather Mend when all allies are healthy");
+  assert.equal(weaver.abT, 0, "Auto-cast holds Mirror Host when no enemies are near");
+  assert.equal(smart.castBySlot(0), true, "Manual cast still activates Feather Mend");
+  smart.destroy();
+
+  // Simultaneous Totem death & Endless keep break ends in defeat; timed waves scale keep HP & Wave 6 avoids double boss.
+  const end = new BC.Battle(mockCanvas(), { tribe: "offense", stage: 0, endless: true, lineup: [], onEnd: noop });
+  end.player.hp = 0; end.enemy.hp = 0;
+  end.update(BC.BATTLE_STEP);
+  assert.equal(end.over, true);
+  assert.equal(end._won, false, "Simultaneous Totem fall must not resurrect via Endless wave heal");
+  end.destroy();
+
+  const timedEnd = new BC.Battle(mockCanvas(), { tribe: "greed", stage: 0, endless: true, lineup: [], onEnd: noop });
+  timedEnd.t = 120;
+  for (let w = 2; w <= 6; w++) { timedEnd.advanceEndlessWave(false); timedEnd.updateSpawner(BC.BATTLE_STEP); }
+  assert.ok(timedEnd.enemy.max > 1400, "Timed Endless waves scale enemy keep max HP");
+  assert.equal(timedEnd.ents.some(e => e.def?.boss), false, "Wave 6 skips overlapping Collector King when Foundry Colossus appears");
+  assert.equal(timedEnd.ents.filter(e => e.championName === "Foundry Colossus").length, 1);
+  timedEnd.destroy();
+
+  // Scale-invariant burnQuality, burn locks, and bulk salvage.
+  BC.resetSave();
+  const moveMax = { id: 1, tier: 0, buff: "move", up: 8, debuff: "def", down: 3 };
+  const dmgMin = { id: 2, tier: 0, buff: "dmg", up: 12, debuff: "def", down: 5 };
+  assert.ok(BC.burnQuality(moveMax) > BC.burnQuality(dmgMin), "burnQuality compares roll percentile across stats");
+  const locks = [
+    { id: 10, tier: 0, buff: "hp", up: 12, debuff: "def", down: 3 },
+    { id: 11, tier: 0, buff: "hp", up: 11, debuff: "def", down: 4 },
+    { id: 12, tier: 0, buff: "hp", up: 10, debuff: "def", down: 5 },
+    { id: 13, tier: 0, buff: "hp", up: 11.5, debuff: "def", down: 3.5 },
+  ];
+  BC.save.burns = locks;
+  BC.toggleBurnLock(12);
+  BC.toggleBurnLock(13);
+  assert.equal(BC.fuseBurns(0), null, "Locked burns are protected from forging");
+  BC.toggleBurnLock(13);
+  assert.deepEqual(BC.salvageUnboundByTier(0), { count: 3, ash: 6 }, "Bulk salvage spares locked burns");
+  assert.deepEqual(BC.save.burns.map(b => b.id), [12]);
+  // Zero-activity Endless retreats grant no farming spoils.
+  BC.resetSave();
+  const afkOutcome = { win: false, retreat: true, stats: { waves: 3, kills: 0, deployed: 0, killedByType: {} } };
+  BC.resolveBattleRewards(afkOutcome, { tribe: "offense", endless: true });
+  assert.equal(afkOutcome.rewards.length, 0, "Zero-activity Endless retreat grants no spoils");
+  assert.equal(BC.save.ash, 0);
+  BC.resetSave();
 }
 console.log("[OK] Data integrity, burn preview/wasted-stat detection, safer forging, save transfer and text cap");

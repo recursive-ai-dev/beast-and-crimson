@@ -111,6 +111,16 @@ const [fallbackId, fallback] = [...timers][0];
 timers.delete(fallbackId); fallback();
 assert.equal(spoken.length, 2, "Narration falls back if voices never load");
 assert.equal(voiceListeners.size, 0);
+let ducked = null;
+voices = [{ name: "Daniel", lang: "en-GB" }];
+BC.audio = { duckNarration: v => { ducked = v; } };
+BC.narrate("Watchdog");
+spoken.at(-1).onstart();
+assert.equal(ducked, true);
+const [watchdogId, watchdog] = [...timers][0];
+timers.delete(watchdogId); watchdog();
+assert.equal(ducked, false, "Narration watchdog unducks audio if onend never fires");
+assert.equal(BC.narrating(), false);
 
 const sources = [];
 const param = () => ({ value: 0, setValueAtTime: noop, exponentialRampToValueAtTime: noop, cancelScheduledValues: noop, setTargetAtTime: noop });

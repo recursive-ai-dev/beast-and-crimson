@@ -53,7 +53,11 @@
     const render = () => {
       const focused = document.activeElement;
       const focusName = focused?.dataset.name;
-      const focusClass = focused?.matches(".lineup-action, .fill-lineup, .guide-skip") ? ".lineup-action" : focused?.matches(".burn-tools select, .burn-tools button") ? ".burn-tools select" : null;
+      const focusClass = focused?.matches(".slot-move-prev") ? ".slot-move-prev"
+        : focused?.matches(".slot-move-next") ? ".slot-move-next"
+        : focused?.matches(".lineup-action, .fill-lineup, .guide-skip") ? ".lineup-action"
+        : focused?.matches(".burn-tools select, .burn-tools button") ? ".burn-tools select"
+        : null;
       const focusBurn = focused?.closest(".burn")?.dataset.burn;
       const focusButton = focusBurn ? [...focused.closest(".burn").querySelectorAll("button")].indexOf(focused) : -1;
       const scrollTop = $("#warband .wb-info").scrollTop;
@@ -151,11 +155,19 @@
         const inv = k === "cost" || k === "abspd";
         const better = inv ? b < a - 1e-6 : b > a + 1e-6;
         const worse = inv ? b > a + 1e-6 : b < a - 1e-6;
-        const txt = previewing && Math.abs(b - a) > 1e-6 ? `${fmt(a)} → ${fmt(b)}` : fmt(b);
+        const aTxt = fmt(a), bTxt = fmt(b);
+        const tieDiff = previewing && aTxt === bTxt && Math.abs(b - a) >= 0.05;
+        const txt = !previewing || Math.abs(b - a) <= 1e-6 ? bTxt : (tieDiff ? `${a.toFixed(1)} → ${b.toFixed(1)}` : (aTxt !== bTxt ? `${aTxt} → ${bTxt}` : bTxt));
         return h("div", { "data-tip": STAT_TIPS[k] }, h("span", {}, label), h("span", { class: better ? "up" : worse ? "down" : "" }, txt));
       };
       const n0 = (v) => String(Math.round(v)), n1 = (v) => v.toFixed(2);
       const statsEl = h("div", { class: "stats" });
+      const previewEl = h("div", { class: "burn-preview hidden", role: "status", "aria-live": "polite" });
+      const PREVIEW_META = [
+        ["hp", "HP", n0], ["dmg", "DMG", n0], ["def", "DEF", n0], ["atkspd", "Atk/s", n1],
+        ["move", "Move", n0], ["range", "Range", n0], ["abpwr", "AbPwr", n0],
+        ["abspd", "CD", v => v.toFixed(1) + "s"], ["rec", "Rec", n1], ["cost", "Cost", n0],
+      ];
       let previewing = false;
       const renderStats = (previewBurn) => {
         previewing = !!previewBurn;
@@ -167,6 +179,27 @@
           statRow("move", "Move speed", n0, cmpBase, cmpTarget), statRow("range", "Range", n0, cmpBase, cmpTarget),
           statRow("abpwr", "Ability power", n0, cmpBase, cmpTarget), statRow("abspd", "Cooldown", (v) => v.toFixed(1) + "s", cmpBase, cmpTarget),
           statRow("rec", "Recovery / sec", n1, cmpBase, cmpTarget), statRow("cost", "Gold cost", n0, cmpBase, cmpTarget));
+        if (!previewBurn) {
+          previewEl.classList.add("hidden");
+          previewEl.textContent = "";
+          return;
+        }
+        const deltas = [];
+        for (const [k, label, fmt] of PREVIEW_META) {
+          const a = cmpBase[k], b = cmpTarget[k];
+          if (Math.abs(b - a) <= 1e-6) continue;
+          const inv = k === "cost" || k === "abspd";
+          const better = inv ? b < a - 1e-6 : b > a + 1e-6;
+          const aTxt = fmt(a), bTxt = fmt(b);
+          const diffTxt = aTxt === bTxt && Math.abs(b - a) >= 0.05 ? `${a.toFixed(1)} → ${b.toFixed(1)}` : `${aTxt} → ${bTxt}`;
+          deltas.push(h("span", { class: better ? "up" : "down" }, `${label} ${diffTxt}`));
+        }
+        const wasted = BC.burnWastedStats(wbSel, previewBurn);
+        previewEl.replaceChildren(
+          h("strong", {}, `Preview on ${wbSel}:`),
+          ...(deltas.length ? deltas : [h("span", {}, "No stat change")]),
+          ...(wasted.length ? [h("span", { class: "burn-wasted" }, `⚠ Unused: ${wasted.join(", ")}`)] : []));
+        previewEl.classList.remove("hidden");
       };
       renderStats(null);
       info.append(
@@ -175,8 +208,20 @@
         h("div", { class: "ability-box" }, h("b", {}, U.ability.name), h("div", {}, U.ability.desc)),
         h("div", { class: "scroll" }, BC.LORE[wbSel]));
       const inLine = line.includes(wbSel);
+      const slotIdx = line.indexOf(wbSel);
       const canAdd = inLine || (isMerc && curMerc ? true : line.length < 5);
+      const moveSlot = (delta) => {
+        const l = BC.lineup(tribe), idx = l.indexOf(wbSel), to = idx + delta;
+        if (idx < 0 || to < 0 || to >= l.length) return;
+        [l[idx], l[to]] = [l[to], l[idx]];
+        BC.sfx.click(); BC.persist(); render();
+      };
       info.append(h("div", { class: "wb-actions" },
+        inLine && line.length > 1 ? h("button", {
+          class: "stone-btn slot-move slot-move-prev", disabled: slotIdx <= 0,
+          "aria-label": `Move ${wbSel} to earlier slot`, "data-tip": "Move earlier in deploy keys (1–5 / Q–S)",
+          onclick: () => moveSlot(-1),
+        }, "← Slot") : null,
         h("button", {
           class: "stone-btn lineup-action", disabled: !canAdd || (inLine && line.length === 1), onclick: () => {
             const l = BC.lineup(tribe);
@@ -186,7 +231,12 @@
             S().newUnits = S().newUnits.filter(n => n !== wbSel);
             BC.persist(); render();
           },
-        }, inLine ? "Remove from lineup" : (isMerc && curMerc ? `Swap Merc (${curMerc})` : "Add to lineup"))));
+        }, inLine ? "Remove from lineup" : (isMerc && curMerc ? `Swap Merc (${curMerc})` : "Add to lineup")),
+        inLine && line.length > 1 ? h("button", {
+          class: "stone-btn slot-move slot-move-next", disabled: slotIdx >= line.length - 1,
+          "aria-label": `Move ${wbSel} to later slot`, "data-tip": "Move later in deploy keys (1–5 / Q–S)",
+          onclick: () => moveSlot(1),
+        }, "Slot →") : null));
       if (!canAdd) info.append(h("p", { class: "lineup-help" }, "Your lineup is full. Remove a warrior to make room for this one."));
       if (inLine && line.length === 1) info.append(h("p", { class: "inventory-note" }, "Keep at least one warrior in your lineup."));
       if (lineupHelp) info.append(lineupHelp);
@@ -196,11 +246,15 @@
       const burnFilter = S().settings.burnFilter || "all";
       const burnSort = S().settings.burnSort || "tier";
       const forgeTiers = [0, 1, 2, 3, 4].filter(t => BC.fuseCandidates(t).length === 3);
+      const eqSet = new Set(Object.values(S().equipped));
+      const lockSet = new Set(S().lockedBurns || []);
+      const bulkSealCount = S().burns.filter(b => b.tier === 0 && !eqSet.has(b.id) && !lockSet.has(b.id)).length;
 
       info.append(
         h("div", { class: "burn-head" },
           h("h4", {}, "Runic Burns"),
           h("span", { class: "ash-badge", "data-tip": "Crimson Ash — Salvage unwanted burns to reroll stats on others" }, `✦ Crimson Ash: ${S().ash || 0}`)),
+        previewEl,
         h("div", { class: "burn-tools" },
           h("select", {
             "aria-label": "Filter Runic Burns",
@@ -208,7 +262,10 @@
           },
             h("option", { value: "all", selected: burnFilter === "all" }, "All Burns"),
             h("option", { value: "unbound", selected: burnFilter === "unbound" }, "Unbound Only"),
-            ...Object.entries(BC.BURN_STATS).map(([k, v]) => h("option", { value: k, selected: burnFilter === k }, `+${v.label}`))),
+            h("optgroup", { label: "By Tier" },
+              ...BC.BURN_TIERS.map((t, ti) => h("option", { value: `tier:${ti}`, selected: burnFilter === `tier:${ti}` }, t.name))),
+            h("optgroup", { label: "By Buff" },
+              ...Object.entries(BC.BURN_STATS).map(([k, v]) => h("option", { value: k, selected: burnFilter === k }, (v.inverse ? "-" : "+") + v.label)))),
           h("select", {
             "aria-label": "Sort Runic Burns",
             onchange: (e) => { S().settings.burnSort = e.target.value; BC.persist(); render(); },
@@ -217,7 +274,7 @@
             h("option", { value: "quality", selected: burnSort === "quality" }, "Sort: Best Roll"),
             h("option", { value: "buff", selected: burnSort === "buff" }, "Sort: Stat")),
           ...forgeTiers.map(t => h("button", {
-            "data-tip": `Combine the 3 weakest unbound ${BC.BURN_TIERS[t].name}s into 1 ${BC.BURN_TIERS[t + 1].name}. Equipped burns are protected.`,
+            "data-tip": `Combine the 3 weakest unbound, unlocked ${BC.BURN_TIERS[t].name}s into 1 ${BC.BURN_TIERS[t + 1].name}. Equipped and locked burns are protected.`,
             onclick: async () => {
               const cands = BC.fuseCandidates(t);
               const names = cands.map(c => { const tx = BC.burnText(c); return `${BC.BURN_TIERS[t].name} (${tx.up}, ${tx.down})`; }).join("; ");
@@ -225,7 +282,15 @@
               const forged = BC.fuseBurns(t);
               if (forged) { BC.sfx.chime(); render(); }
             },
-          }, `Forge 3× ${BC.BURN_TIERS[t].name.split(" ")[0]} → ${BC.BURN_TIERS[t + 1].name.split(" ")[0]}`))));
+          }, `Forge 3× ${BC.BURN_TIERS[t].name.split(" ")[0]} → ${BC.BURN_TIERS[t + 1].name.split(" ")[0]}`)),
+          bulkSealCount >= 2 ? h("button", {
+            "data-tip": `Salvage all ${bulkSealCount} unbound, unlocked Initiate's Seals for +${bulkSealCount * 2} Crimson Ash.`,
+            onclick: async () => {
+              if (!(await confirmBox(`Salvage ${bulkSealCount} unbound, unlocked Initiate's Seals into +${bulkSealCount * 2} Crimson Ash?`))) return;
+              const res = BC.salvageUnboundByTier(0);
+              if (res.count) { BC.sfx.click(); render(); }
+            },
+          }, `Salvage ${bulkSealCount}× Seal (+${bulkSealCount * 2}✦)`) : null));
 
       if (!S().burns.length) info.append(h("p", {}, "No Runic Burns yet. Victories carve them."));
       else if (!S().equipped[wbSel] && S().burns.some(b => !owner(b.id))) {
@@ -233,24 +298,28 @@
       }
       const filtered = S().burns.filter(b => {
         if (burnFilter === "unbound") return !owner(b.id);
+        if (burnFilter.startsWith("tier:")) return b.tier === +burnFilter.slice(5);
         if (burnFilter !== "all") return b.buff === burnFilter;
         return true;
       }).sort((a, b) => {
-        if (burnSort === "quality") return (b.tier - a.tier) || ((b.up - b.down) - (a.up - a.down));
-        if (burnSort === "buff") return a.buff.localeCompare(b.buff) || (b.tier - a.tier);
-        return b.tier - a.tier;
+        if (burnSort === "quality") return (b.tier - a.tier) || (BC.burnQuality(b) - BC.burnQuality(a)) || (a.id - b.id);
+        if (burnSort === "buff") return a.buff.localeCompare(b.buff) || (b.tier - a.tier) || (BC.burnQuality(b) - BC.burnQuality(a));
+        return (b.tier - a.tier) || (BC.burnQuality(b) - BC.burnQuality(a));
       });
       if (S().burns.length && !filtered.length) info.append(h("p", { class: "inventory-note" }, "No burns match this filter. Choose All Burns to see your collection."));
 
       filtered.forEach(b => {
         const tier = BC.BURN_TIERS[b.tier], txt = BC.burnText(b), own = owner(b.id);
+        const locked = BC.isBurnLocked(b.id);
         const wasted = BC.burnWastedStats(wbSel, b);
         const rerollCost = (b.tier + 1) * 3;
         const salvageGain = (b.tier + 1) * 2;
         const salvagePrompt = own
           ? `Equipped on ${own}! Salvage ${tier.name} into +${salvageGain} Crimson Ash?`
-          : `Salvage ${tier.name} into +${salvageGain} Crimson Ash?`;
-        const el = h("div", { class: "burn" + (own === wbSel ? " equipped" : "") + (warbandFocusBurn === b.id ? " focus-burn" : ""), "data-burn": b.id, "data-tip": tier.lore },
+          : locked
+            ? `This ${tier.name} is locked! Salvage into +${salvageGain} Crimson Ash anyway?`
+            : `Salvage ${tier.name} into +${salvageGain} Crimson Ash?`;
+        const el = h("div", { class: "burn" + (own === wbSel ? " equipped" : "") + (locked ? " locked" : "") + (warbandFocusBurn === b.id ? " focus-burn" : ""), "data-burn": b.id, "data-tip": tier.lore },
           h("div", { class: "glyph", style: `--tier:${tier.color}` }, h("img", { src: BC.iconURL("artifacts:" + tribe, b.tier, 32), alt: "" })),
           h("div", {},
             h("div", { class: "t", style: `color:${tier.color}` }, tier.name),
@@ -260,6 +329,13 @@
           h("div", { class: "owner" }, own ? (own === wbSel ? "Equipped" : "on " + own) : "Unbound"),
           h("div", { class: "burn-btns" },
             h("button", { class: "burn-act burn-equip" }, own === wbSel ? "Unequip" : "Equip"),
+            h("button", {
+              class: "burn-act burn-lock" + (locked ? " active" : ""),
+              "aria-pressed": String(locked),
+              "aria-label": locked ? `Unlock ${tier.name}` : `Lock ${tier.name} to protect from forging and bulk salvage`,
+              "data-tip": locked ? "Locked — protected from forging & bulk salvage" : "Lock to protect from forging & bulk salvage",
+              onclick: (e) => { e.stopPropagation(); BC.toggleBurnLock(b.id); BC.sfx.click(); render(); },
+            }, locked ? "Locked" : "Lock"),
             h("button", {
               class: "burn-act", disabled: (S().ash || 0) < rerollCost, "aria-label": `Reroll ${tier.name} for ${rerollCost} Crimson Ash`,
               "data-tip": `Reroll stats (${rerollCost} Crimson Ash)`,
@@ -302,7 +378,7 @@
         };
         info.append(el);
       });
-      if (S().burns.length) info.append(h("p", { class: "inventory-note" }, "Equip one burn per warrior. Forge three unbound burns of the same tier. Equipped burns are protected from forging."));
+      if (S().burns.length) info.append(h("p", { class: "inventory-note" }, "Equip one burn per warrior. Forge three unbound, unlocked burns of the same tier. Equipped and locked burns are protected."));
       info.scrollTop = scrollTop;
       if (warbandFocusBurn) {
         const targetBurn = info.querySelector(`[data-burn="${warbandFocusBurn}"]`);

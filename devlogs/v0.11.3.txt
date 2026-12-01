@@ -1,0 +1,32 @@
+Beast and Crimson - v0.11.3 Devlog
+
+Date: 2026-12-01
+
+---
+
+Combat, Smart Auto-Cast & Endless Mode Fixes
+
+- Restored Spuea Bulwark's 18 DEF on its stone barricade and rendered anchored barricades using the Totem Shieldbearer sprite instead of an animated base Totem.
+- Tapping stacked warriors on the battlefield now prefers ready abilities over closer units still on cooldown.
+- Royal Bribe now targets only regular foes (skipping mid-boss champions) and clears poison, burn, slow, and stun effects on bribed allies, while Shadowstalker's Silent Death deals 6x ability power to bosses below 25% life instead of executing them outright.
+- Smart auto-cast conditions now hold healing, shielding, buffing, and stationary Mirror Host decoys until enemies or injured allies are within reach (manual casts remain instant).
+- Fixed Endless Mode simultaneous Totem/keep breaks, scaled keep HP on timed waves, removed the Wave 6 double-boss overlap, stacked simultaneous boss banners cleanly, and required active battle participation to earn Endless spoils.
+- Tuned mid-campaign enemy threat and stage pace scaling so Chapters 3–9 ramp more steadily into the Collector's Throne while preserving each tribe's tempo.
+
+---
+
+Warband Ergonomics, HUD & Intro Polish
+
+- Added a sticky Runic Burn comparison bar inside the Warband inspector so stat diffs remain visible while scrolling through long burn lists, and suppressed identical rounded stat previews (e.g., "2 -> 2").
+- Added Burn Locking to protect favorite rolls from forging and bulk salvage, bulk salvage for unbound/unlocked Initiate's Seals, By Tier filtering, fixed "-Gold Cost" filter labeling, scale-invariant roll quality ranking, and "<- Slot" / "Slot ->" lineup reordering buttons.
+- Added an Endless wave countdown timer to the battle HUD, added the F shortcut to the Pause controls summary, made briefing enemy icons and campaign lineup portraits inspectable via touch and keyboard, added per-stage scaling notes to The Crown's Ledger, and removed the 0.3s–0.8s click dead zone on the Intro Skip button.
+
+---
+
+Offline PWA Audio, Speech & Desktop Hardening
+
+- Added 206 Partial Content byte-range caching in the service worker so streamed music tracks and unit voice clips continue playing offline in hosted web builds.
+- Added a 900 ms interrupt guard on rapid unit deployment voice clips, a safety timeout on Web Speech narration to prevent stuck audio ducking, and multi-tab readonly state recovery when another tab resets or imports a compatible save.
+- Enabled Electron renderer sandboxing, blocked external navigation/popups, and added F11 fullscreen toggling in the desktop build.
+
+Available on itch.io (Web HTML5 + Linux AppImage) and GitHub Releases (.AppImage, .deb, .rpm).

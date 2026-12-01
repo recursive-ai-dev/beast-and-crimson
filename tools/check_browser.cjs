@@ -138,6 +138,11 @@ async function main() {
     await screenshot("warband-phone");
     await page.click(".burn .t");
     assert.equal(await page.evaluate(name => !!BC.save.equipped[name], rewardName), false, "Clicking burn body previews stats without equipping");
+    assert.match(await page.$eval(".burn-preview:not(.hidden)", el => el.textContent), new RegExp(`Preview on ${rewardName}`));
+    await page.click(".burn-lock");
+    assert.equal(await page.evaluate(() => BC.save.lockedBurns.length), 1, "Lock button protects a burn");
+    await page.click(".burn-lock");
+    assert.equal(await page.evaluate(() => BC.save.lockedBurns.length), 0);
     await page.click(".burn-equip");
     assert.equal(await page.evaluate(() => BC.save.tutorial.burn), "done");
     assert.equal(await page.evaluate(name => !!BC.save.equipped[name], rewardName), true);
@@ -146,6 +151,13 @@ async function main() {
     await page.click(".reward-add");
     assert.equal(await page.evaluate(name => BC.lineup("greed").filter(n => n === name).length, rewardName), 1);
     assert.equal(await page.$eval(".reward-add", el => el.disabled), true);
+    await page.click("#result .manage-warband"); await screen("warband");
+    await page.click(`.lineup-member[data-name="${rewardName}"]`);
+    const beforeMove = await page.evaluate(() => [...BC.lineup("greed")]);
+    await page.click(".slot-move-prev");
+    const afterMove = await page.evaluate(() => [...BC.lineup("greed")]);
+    assert.equal(afterMove.indexOf(rewardName), beforeMove.indexOf(rewardName) - 1, "Slot reorder shifts warrior earlier");
+    await page.click("#warband .back"); await screen("result");
     await page.click("#result .next"); await screen("battle");
     assert.equal(await page.$eval(".battle-guide", el => el.classList.contains("hidden")), true);
     assert.equal(await page.$$eval(".unit-slot", els => els.length), 4);

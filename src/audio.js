@@ -36,7 +36,7 @@
     "Warden of the Wild": ["assets/voice/warden_of_the_wild-into-the-cage.mp3", "assets/voice/warden_of_the_wild-kept-the-keys.mp3"],
   };
   const lastVoiceIdx = new Map();
-  let activeVoice = null;
+  let activeVoice = null, lastVoiceAt = 0;
   function stopVoice() {
     if (!activeVoice) return;
     activeVoice.pause();
@@ -274,6 +274,8 @@
       const clips = UNIT_VOICES[name];
       const s = settings();
       if (!clips || !audible() || s.effectsVolume <= 0) return;
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (activeVoice && !activeVoice.paused && now - lastVoiceAt < 900) return;
       const prev = lastVoiceIdx.get(name);
       const idx = prev === undefined ? Math.floor(Math.random() * clips.length) : (prev + 1) % clips.length;
       lastVoiceIdx.set(name, idx);
@@ -281,6 +283,7 @@
       const el = new Audio(clips[idx]);
       el.volume = Math.min(1, s.masterVolume * s.effectsVolume);
       activeVoice = el;
+      lastVoiceAt = now;
       const clearVoice = () => { if (activeVoice === el) activeVoice = null; };
       el.addEventListener("ended", clearVoice);
       el.addEventListener("error", clearVoice);

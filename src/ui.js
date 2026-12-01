@@ -53,9 +53,9 @@
     dialogs.forEach(({ el }) => { el.inert = el !== top; });
     hideTip();
   }
-  function openDialog(el, dismiss, focus = "button:not(:disabled), input, select, summary") {
+  function openDialog(el, dismiss, focus = "button:not(:disabled), input, select, summary", onAbort = null) {
     if (dialogs.some(d => d.el === el)) return;
-    dialogs.push({ el, dismiss, opener: document.activeElement });
+    dialogs.push({ el, dismiss, onAbort, opener: document.activeElement });
     el.classList.remove("hidden");
     el.scrollTop = 0;
     el.querySelectorAll(".tablet, .parchment").forEach(panel => { panel.scrollTop = 0; });
@@ -106,7 +106,11 @@
     }
     const swap = () => {
       prepare?.();
-      while (dialogs.length) closeDialog(dialogs.at(-1).el, false);
+      while (dialogs.length) {
+        const d = dialogs.at(-1);
+        closeDialog(d.el, false);
+        d.onAbort?.();
+      }
       if (screenCleanup) { screenCleanup(); screenCleanup = null; }
       document.querySelectorAll(".screen").forEach(s => s.classList.toggle("active", s.id === id));
       document.body.dataset.screen = id;
@@ -167,7 +171,7 @@
       const done = (v) => { closeDialog(m); res(v); };
       $(".yes", m).onclick = () => done(true);
       $(".no", m).onclick = () => done(false);
-      openDialog(m, () => done(false), ".no");
+      openDialog(m, () => done(false), ".no", () => res(false));
     });
   }
 

@@ -286,8 +286,8 @@
     const release = () => { releasedAt = holdT; hold("ptr", false); skipBtn.blur(); };   // blur: Space afterwards advances, not skips
     skipBtn.onpointerdown = () => { releasedAt = 1; hold("ptr", true); };
     skipBtn.onpointerup = release; skipBtn.onpointerleave = release; skipBtn.onpointercancel = release;
-    // A keyboard activation (detail 0) skips outright; a quick tap only advances.
-    skipBtn.onclick = (e) => { if (e.detail === 0) skipAll(); else if (releasedAt < 0.3) advance(); };
+    // A keyboard activation (detail 0) skips outright; releasing before full hold advances one beat.
+    skipBtn.onclick = (e) => { if (e.detail === 0) skipAll(); else if (releasedAt < HOLD) advance(); };
     root.onclick = (e) => { if (!e.target.closest(".skip")) advance(); };
     addEventListener("keydown", onKeyDown); addEventListener("keyup", onKeyUp); addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onVisibility);

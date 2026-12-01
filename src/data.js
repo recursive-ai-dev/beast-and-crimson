@@ -41,7 +41,7 @@
           const allies = B.alliesNear(240, 500);
           const frontX = allies.reduce((m, a) => Math.max(m, a.x), 80);
           const bx = Math.min(400, frontX + 24);
-          B.decoy({ side: "player", name: "Totem Shieldbearer", base: { hp: 450, dmg: 0, def: 18, move: 0, range: 20, atkspd: 0.5 }, x: bx, dir: 1, sprite: "bases:defense", yOff: -4 }, bx, 450);
+          B.decoy({ side: "player", name: "Totem Shieldbearer", base: { hp: 450, dmg: 0, def: 18, move: 0, range: 20, atkspd: 0.5 }, x: bx, dir: 1, sprite: "units:Totem Shieldbearer", yOff: -4 }, bx, 450);
           B.burst?.(bx, 178, "#87CEEB", 16, "ring");
           allies.forEach(a => { B.shield(a, 80); B.impact(a, a); });
         },
@@ -56,12 +56,14 @@
       bgScene: "cave",
       spell: {
         name: "Royal Bribe", cd: 38,
-        desc: "Buy off the strongest non-boss foe at 60% life to fight for Goldclaw and pay you 25 gold. With no foe to buy, mint 75 gold.",
+        desc: "Buy off the strongest regular foe at 60% life to fight for Goldclaw and pay you 25 gold. With no foe to buy, mint 75 gold.",
         run: (B) => {
-          const foes = B.foesOf("player").filter(e => !(e.def && e.def.boss)).sort((a, b) => b.hp - a.hp);
+          const foes = B.foesOf("player").filter(e => !(e.def && e.def.boss) && !e.championName).sort((a, b) => b.hp - a.hp);
           if (foes[0]) {
             const f = foes[0];
             f.side = "player"; f.dir = 1; f.hp = f.s.hp * 0.6; f.shield = 0;
+            delete f.status.burn; delete f.status.poison; delete f.status.slow; delete f.status.stun;
+            B.recompute(f);
             B.text(f.x, 140, "BRIBED!", "#FFD700", 1.1);
             B.burst?.(f.x, 168, "#FFD700", 18, "coins");
             B.addGold(25, f);
@@ -97,7 +99,7 @@
     "Goldweb Spider": U("greed", "Control", [100, 140, 12, 4, 1.0, 26, 50, 15, 11, 0.5],
       { name: "Gilded Web", desc: "Webs the ground ahead: foes inside are slowed 50% for 4s and take light damage.", run: (B, u) => { const cx = u.x + 40 * u.dir; const ts = B.enemiesNear(cx, 70); if (!ts.length) return false; B.burst?.(cx, 188, "#FFD700", 14, "web"); ts.forEach(t => { B.hit(u, t, u.s.abpwr); B.status(t, "slow", 4, 0.5); B.impact(u, t); }); } }),
     "Totem Insurer": U("greed", "Guardian", [120, 200, 10, 12, 0.8, 20, 25, 30, 15, 1],
-      { name: "Blood Insurance", desc: "Allies nearby gain a shield worth 3x ability power. Allies who fall in the next 8s refund half their cost.", run: (B, u) => { B.burst?.(u.x, 178, "#FFD700", 12, "ring"); B.alliesNear(u.x, 110).forEach(a => { B.shield(a, u.s.abpwr * 3); B.status(a, "insured", 8, 0.5); B.impact(u, a); }); } }),
+      { name: "Blood Insurance", desc: "Allies nearby gain a shield worth 3x ability power. Allies who fall in the next 8s refund half their cost.", autoReady: (B, u) => B.enemiesNear(u.x, 130).length > 0, run: (B, u) => { B.burst?.(u.x, 178, "#FFD700", 12, "ring"); B.alliesNear(u.x, 110).forEach(a => { B.shield(a, u.s.abpwr * 3); B.status(a, "insured", 8, 0.5); B.impact(u, a); }); } }),
     "Golden Archer": U("greed", "Sniper", [130, 100, 22, 2, 0.9, 24, 140, 30, 10, 0.3],
       { name: "Gilded Shaft", desc: "An arrow that pierces every foe in a long line for 2x ability power.", run: (B, u) => { const x1 = u.x + u.dir * u.s.range * 1.6; const ts = B.enemiesBetween(u.x, x1); if (!ts.length) return false; B.beam?.(u.x, 172 + u.yOff, x1, 172 + u.yOff, "#FFD700", "pierce"); ts.forEach(t => { B.hit(u, t, u.s.abpwr * 2); B.impact(u, t); }); } }),
     "Golden Beffalo": U("greed", "Tank", [140, 360, 14, 14, 0.6, 20, 22, 20, 14, 2],
@@ -107,41 +109,41 @@
 
     // ---- DEFENSE (Guardvaw) -----------------------------------------------
     "Totem Shieldbearer": U("defense", "Tank", [70, 390, 14, 22, 0.75, 18, 22, 0, 12, 2],
-      { name: "Shield Wall", desc: "Allies within reach gain +15 DEF for 6s.", run: (B, u) => { B.burst?.(u.x, 178, "#87CEEB", 10, "ring"); B.alliesNear(u.x, 90).forEach(a => { B.buff(a, "def", 15, 6, true); B.impact(u, a); }); } }),
+      { name: "Shield Wall", desc: "Allies within reach gain +15 DEF for 6s.", autoReady: (B, u) => B.enemiesNear(u.x, 120).length > 0, run: (B, u) => { B.burst?.(u.x, 178, "#87CEEB", 10, "ring"); B.alliesNear(u.x, 90).forEach(a => { B.buff(a, "def", 15, 6, true); B.impact(u, a); }); } }),
     "Healing Shaman": U("defense", "Healer", [110, 135, 11, 5, 0.8, 18, 60, 26, 9, 1],
-      { name: "Feather Mend", desc: "Heals every ally nearby for 2.5x ability power.", run: (B, u) => { const as = B.alliesNear(u.x, 100); B.burst?.(u.x, 174, "#7dff8a", 12, "motes"); as.forEach(a => { B.heal(a, u.s.abpwr * 2.5); B.impact(u, a); }); } }),
+      { name: "Feather Mend", desc: "Heals every ally nearby for 2.5x ability power.", autoReady: (B, u) => B.alliesNear(u.x, 100).some(a => a.hp < a.s.hp * 0.9), run: (B, u) => { const as = B.alliesNear(u.x, 100); B.burst?.(u.x, 174, "#7dff8a", 12, "motes"); as.forEach(a => { B.heal(a, u.s.abpwr * 2.5); B.impact(u, a); }); } }),
     "Guardian Spirit": U("defense", "Warder", [130, 175, 14, 11, 0.85, 18, 50, 26, 13, 1],
-      { name: "Geometric Barrier", desc: "Wraps allies nearby in a barrier worth 3x ability power.", run: (B, u) => { B.burst?.(u.x, 176, "#87CEEB", 12, "ring"); B.alliesNear(u.x, 100).forEach(a => { B.shield(a, u.s.abpwr * 3); B.impact(u, a); }); } }),
+      { name: "Geometric Barrier", desc: "Wraps allies nearby in a barrier worth 3x ability power.", autoReady: (B, u) => B.enemiesNear(u.x, 130).length > 0 || B.alliesNear(u.x, 100).some(a => a.hp < a.s.hp * 0.95), run: (B, u) => { B.burst?.(u.x, 176, "#87CEEB", 12, "ring"); B.alliesNear(u.x, 100).forEach(a => { B.shield(a, u.s.abpwr * 3); B.impact(u, a); }); } }),
     "Spirit Slowclaw": U("defense", "Control", [100, 185, 19, 9, 0.9, 22, 40, 22, 10, 1],
       { name: "Rend Time", desc: "Ethereal claws slow every foe nearby by 60% for 5s and deal light damage.", run: (B, u) => { const ts = B.enemiesNear(u.x, 110); if (!ts.length) return false; B.burst?.(u.x, 178, "#8cdcff", 14, "ring"); ts.forEach(t => { B.status(t, "slow", 5, 0.6); B.hit(u, t, u.s.abpwr * 0.5); B.impact(u, t); }); } }),
     "Mystic Engineer": U("defense", "Builder", [140, 155, 18, 9, 0.85, 16, 70, 26, 15, 1],
-      { name: "Rune Mending", desc: "Repairs the Totem for 4x ability power and fires turret bolts at three foes.", run: (B, u) => { B.healBase(B.side(u), u.s.abpwr * 4); B.enemiesNear(u.x, 160).slice(0, 3).forEach(t => { B.beam?.(u.x, 170 + u.yOff, t.x, 172 + t.yOff, "#87CEEB", "bolt"); B.hit(u, t, u.s.abpwr * 1.5); B.impact(u, t); }); } }),
+      { name: "Rune Mending", desc: "Repairs the Totem for 4x ability power and fires turret bolts at three foes.", autoReady: (B, u) => B.player.hp < B.player.max - 20 || B.enemiesNear(u.x, 160).length > 0, run: (B, u) => { B.healBase(B.side(u), u.s.abpwr * 4); B.enemiesNear(u.x, 160).slice(0, 3).forEach(t => { B.beam?.(u.x, 170 + u.yOff, t.x, 172 + t.yOff, "#87CEEB", "bolt"); B.hit(u, t, u.s.abpwr * 1.5); B.impact(u, t); }); } }),
     "Warden of the Wild": U("defense", "Jailer", [100, 365, 28, 18, 0.85, 20, 30, 24, 11, 2],
       { name: "Imprison", desc: "Locks the strongest foe nearby in vine-bound bars for 4s, dealing ability power damage.", run: (B, u) => { const t = B.strongestEnemy(u, 140); if (!t) return false; B.status(t, "stun", 4); B.burst?.(t.x, 182, "#7fb069", 10, "vines"); B.hit(u, t, u.s.abpwr); B.impact(u, t); } }),
     "Illusion Weaver": U("defense", "Trickster", [115, 145, 20, 6, 0.9, 20, 60, 25, 12, 0.8],
-      { name: "Mirror Host", desc: "Weaves two illusory decoys that soak blows (each with 4x ability power life).", run: (B, u) => { for (let i = 0; i < 2; i++) { const dx = u.x + (18 + i * 14) * u.dir; B.decoy(u, dx, u.s.abpwr * 2 * 2); B.burst?.(dx, 176, "#87CEEB", 8, "motes"); } B.impact(u, u); } }),
+      { name: "Mirror Host", desc: "Weaves two illusory decoys that soak blows (each with 4x ability power life).", autoReady: (B, u) => B.enemiesNear(u.x, 140).length > 0, run: (B, u) => { for (let i = 0; i < 2; i++) { const dx = u.x + (18 + i * 14) * u.dir; B.decoy(u, dx, u.s.abpwr * 2 * 2); B.burst?.(dx, 176, "#87CEEB", 8, "motes"); } B.impact(u, u); } }),
     "Guardian of the Grove": U("defense", "Healer", [120, 290, 20, 14, 0.75, 18, 50, 24, 13, 2.5],
-      { name: "Healing Grove", desc: "Raises a grove that heals allies inside for ability power each second for 6s.", run: (B, u) => { B.zone(u, u.x, 80, 6, (a) => B.heal(a, u.s.abpwr), "ally"); B.burst?.(u.x, 182, "#7dff8a", 14, "motes"); B.impact(u, u); } }),
+      { name: "Healing Grove", desc: "Raises a grove that heals allies inside for ability power each second for 6s.", autoReady: (B, u) => B.alliesNear(u.x, 90).some(a => a.hp < a.s.hp * 0.92) || B.enemiesNear(u.x, 110).length > 0, run: (B, u) => { B.zone(u, u.x, 80, 6, (a) => B.heal(a, u.s.abpwr), "ally"); B.burst?.(u.x, 182, "#7dff8a", 14, "motes"); B.impact(u, u); } }),
     "Ritualist": U("defense", "Blood Rite", [120, 230, 30, 9, 0.85, 18, 60, 0, 13, 2.5],
-      { name: "Blood Rite", desc: "Spills 15% of its own life: allies nearby deal +40% damage for 6s.", run: (B, u) => { B.hurtSelf(u, u.hp * 0.15); B.burst?.(u.x, 176, "#ff3b3b", 12, "ring"); B.alliesNear(u.x, 120).forEach(a => { B.buff(a, "dmg", 1.4, 6); B.impact(u, a); }); } }),
+      { name: "Blood Rite", desc: "Spills 15% of its own life: allies nearby deal +40% damage for 6s.", autoReady: (B, u) => B.enemiesNear(u.x, 130).length > 0, run: (B, u) => { B.hurtSelf(u, u.hp * 0.15); B.burst?.(u.x, 176, "#ff3b3b", 12, "ring"); B.alliesNear(u.x, 120).forEach(a => { B.buff(a, "dmg", 1.4, 6); B.impact(u, a); }); } }),
     "Spirit Guardian": U("defense", "Reviver", [155, 265, 22, 12, 0.75, 18, 50, 0, 15, 1.5],
       { name: "Resurrection", desc: "Calls the most recently fallen ally back at 65% life.", unavailable: "No fallen ally to revive", run: (B, u) => { const r = B.revive(u, 0.65); if (!r) return false; B.burst?.(r.x, 176, "#98FB98", 16, "pillar"); B.impact(u, r); } }),
 
     // ---- OFFENSE (Bloodfang) ----------------------------------------------
     "Beast Berserker": U("offense", "Bruiser", [80, 245, 25, 8, 1.1, 34, 22, 0, 10, 1],
-      { name: "Frenzy", desc: "+60% attack speed and +30% damage for 5s.", run: (B, u) => { B.buff(u, "atkspd", 1.6, 5); B.buff(u, "dmg", 1.3, 5); B.burst?.(u.x, 174, "#FF4500", 10, "sparks"); B.impact(u, u); } }),
+      { name: "Frenzy", desc: "+60% attack speed and +30% damage for 5s.", autoReady: (B, u) => u.x > 395 || B.enemiesNear(u.x, 75).length > 0, run: (B, u) => { B.buff(u, "atkspd", 1.6, 5); B.buff(u, "dmg", 1.3, 5); B.burst?.(u.x, 174, "#FF4500", 10, "sparks"); B.impact(u, u); } }),
     "Warbeast Drummer": U("offense", "Rallier", [120, 185, 12, 8, 1.0, 22, 30, 0, 13, 1],
-      { name: "War Rhythm", desc: "Allies nearby attack 40% faster for 6s.", run: (B, u) => { B.burst?.(u.x, 178, "#FF4500", 14, "ring"); B.alliesNear(u.x, 140).forEach(a => { B.buff(a, "atkspd", 1.4, 6); B.impact(u, a); }); } }),
+      { name: "War Rhythm", desc: "Allies nearby attack 40% faster for 6s.", autoReady: (B, u) => B.alliesNear(u.x, 140).some(a => a.x > 380 || B.enemiesNear(a.x, 70).length > 0), run: (B, u) => { B.burst?.(u.x, 178, "#FF4500", 14, "ring"); B.alliesNear(u.x, 140).forEach(a => { B.buff(a, "atkspd", 1.4, 6); B.impact(u, a); }); } }),
     "Frenzied Alchemist": U("offense", "Brewer", [120, 150, 15, 5, 0.9, 22, 60, 0, 13, 0.5],
-      { name: "Battle Brew", desc: "Allies nearby gain +30% damage and ability power for 6s.", run: (B, u) => { B.burst?.(u.x, 174, "#ff9f1c", 12, "motes"); B.alliesNear(u.x, 120).forEach(a => { B.buff(a, "dmg", 1.3, 6); B.buff(a, "abpwr", 1.3, 6); B.impact(u, a); }); } }),
+      { name: "Battle Brew", desc: "Allies nearby gain +30% damage and ability power for 6s.", autoReady: (B, u) => B.alliesNear(u.x, 120).some(a => a.x > 380 || B.enemiesNear(a.x, 80).length > 0), run: (B, u) => { B.burst?.(u.x, 174, "#ff9f1c", 12, "motes"); B.alliesNear(u.x, 120).forEach(a => { B.buff(a, "dmg", 1.3, 6); B.buff(a, "abpwr", 1.3, 6); B.impact(u, a); }); } }),
     "Shadowstalker": U("offense", "Assassin", [140, 135, 32, 5, 1.0, 40, 22, 42, 11, 0.5],
-      { name: "Silent Death", desc: "Steps through shadow to the weakest foe in sight with a shadow barrier (1.5x ability power): deals 4x ability power, or executes below 25% life.", run: (B, u) => { const t = B.weakestEnemy(u, 240); if (!t) return false; const x0 = u.x; u.x = t.x - 14 * u.dir; B.shield(u, u.s.abpwr * 1.5); B.slash?.(x0, t.x, "#ff3b3b"); if (t.hp < t.s.hp * 0.25) B.hit(u, t, t.hp + 999, true); else B.hit(u, t, u.s.abpwr * 4); B.impact(u, t); } }),
+      { name: "Silent Death", desc: "Steps through shadow to the weakest foe in sight with a shadow barrier (1.5x ability power): deals 4x ability power, or executes regular foes below 25% life (6x vs bosses).", run: (B, u) => { const t = B.weakestEnemy(u, 240); if (!t) return false; const x0 = u.x; u.x = Math.max(44, t.x - 14 * u.dir); B.shield(u, u.s.abpwr * 1.5); B.slash?.(x0, t.x, "#ff3b3b"); if (t.hp < t.s.hp * 0.25 && !(t.def && t.def.boss)) B.hit(u, t, t.hp + 999, true); else if (t.hp < t.s.hp * 0.25) B.hit(u, t, u.s.abpwr * 6); else B.hit(u, t, u.s.abpwr * 4); B.impact(u, t); } }),
     "Fire Spiritmaster": U("offense", "Caster", [160, 140, 18, 4, 0.8, 18, 90, 32, 11, 0.5],
       { name: "Pyroclasm", desc: "Erupts the ground under the nearest foe: 2.5x ability power in an area plus burning.", run: (B, u) => { const t = B.nearestEnemy(u, u.s.range + 40); if (!t) return false; B.burst?.(t.x, 184, "#ff6a1a", 18, "pillar"); B.enemiesNear(t.x, 55).forEach(e => { B.hit(u, e, u.s.abpwr * 2.5); B.status(e, "burn", 4, u.s.abpwr * 0.25); B.impact(u, e); }); } }),
     "Serpent Charmer": U("offense", "Poisoner", [100, 155, 14, 6, 0.9, 22, 70, 22, 10, 0.5],
       { name: "Serpent Venom", desc: "Poisons every foe in range for ability power per second over 5s.", run: (B, u) => { const ts = B.enemiesNear(u.x, u.s.range + 30); if (!ts.length) return false; B.burst?.(u.x + 28 * u.dir, 178, "#78ff3c", 14, "motes"); ts.forEach(t => { B.status(t, "poison", 5, u.s.abpwr); B.impact(u, t); }); } }),
     "Bloodthirsty Warlord": U("offense", "Warlord", [165, 380, 24, 14, 0.9, 24, 24, 0, 14, 1.5],
-      { name: "Bloodlust", desc: "Passive: +8% damage per kill (max 10). Active: heals 25% and drinks 50% of damage dealt for 6s.", run: (B, u) => { B.heal(u, u.s.hp * 0.25); B.status(u, "lifesteal", 6, 0.5); B.burst?.(u.x, 174, "#dc141e", 12, "sparks"); B.impact(u, u); } },
+      { name: "Bloodlust", desc: "Passive: +8% damage per kill (max 10). Active: heals 25% and drinks 50% of damage dealt for 6s.", autoReady: (B, u) => u.hp < u.s.hp * 0.85 || B.enemiesNear(u.x, 65).length > 0 || u.x > 395, run: (B, u) => { B.heal(u, u.s.hp * 0.25); B.status(u, "lifesteal", 6, 0.5); B.burst?.(u.x, 174, "#dc141e", 12, "sparks"); B.impact(u, u); } },
       { passive: { killStack: 0.08 } }),
     "Battle Mage": U("offense", "Caster", [150, 150, 16, 5, 0.8, 20, 100, 38, 11, 0.5],
       { name: "Arcane Volley", desc: "Four arcane bolts strike random foes in range for 2.5x ability power each.", run: (B, u) => { const ts = B.enemiesNear(u.x, u.s.range + 40); if (!ts.length) return false; for (let i = 0; i < 4; i++) { const t = ts[B.rnd(ts.length)]; B.beam?.(u.x, 162 + u.yOff - i * 3, t.x, 174 + t.yOff, "#ff6a1a", "arcane"); B.hit(u, t, u.s.abpwr * 2.5); B.impact(u, t); } } }),
@@ -173,26 +175,26 @@
     S("Bloodwood Forest", "moss", "oldstone", 900, ["collector", "collector", "carrion"], 1,
       "The crimson leaves fall upward here, back toward the branches that bled them. The collectors came at dusk, and the forest drank what they left.",
       { hazard: { id: "canopy", name: "Crimson Canopy", desc: "Bleeding leaves mend all warriors for +1.5 HP/s." } }),
-    S("Obsidian Wastes", "lava", "cinder", 1100, ["collector", "levy", "hound"], 1.02,
+    S("Obsidian Wastes", "lava", "cinder", 1100, ["collector", "levy", "hound"], 1.05,
       "Glass grows where the screaming stopped. Every shard holds the last face that saw it form.",
       { hazard: { id: "lava", name: "Volcanic Fissures", desc: "Superheated ground scorches all combatants for 2 HP/s." } }),
-    S("The Whispering Caves", "cobble", "oldstone", 1300, ["levy", "debt", "carrion"], 1.05,
+    S("The Whispering Caves", "cobble", "oldstone", 1300, ["levy", "debt", "carrion"], 1.10,
       "The echoes repeat your name before you speak it. Some of them are still asking to be let out."),
-    S("Sanguine Marshes", "mud", "moor", 1500, ["drowned", "collector", "levy", "debt"], 1.08,
+    S("Sanguine Marshes", "mud", "moor", 1500, ["drowned", "collector", "levy", "debt"], 1.14,
       "The water is red because it remembers. Your wife's name is written somewhere beneath the reeds.",
       { hazard: { id: "marsh", name: "Clinging Mire", desc: "Deep mud slows movement across the lane by 12%." } }),
-    S("Abyssal Shore", "sand", "coastal", 1700, ["drowned", "inquisitor", "hound"], 1.12,
+    S("Abyssal Shore", "sand", "coastal", 1700, ["drowned", "inquisitor", "hound"], 1.17,
       "Tides here pull inward, never out. The drowned stand in rows beneath the surface, still waiting to pay.",
       { midBoss: "drowned", midBossName: "The Drowned Warden", hazard: { id: "tide", name: "Inward Tide", desc: "The undertow pulls warriors +3 move speed toward the keep." } }),
-    S("The Iron Fortress", "cobble", "oldstone", 2000, ["knight", "levy", "inquisitor", "golem"], 1.16,
+    S("The Iron Fortress", "cobble", "oldstone", 2000, ["knight", "levy", "inquisitor", "golem"], 1.19,
       "Iron walls, iron gates, iron men who sleep standing. Its foundations were mixed with the ash of the first rebellion.",
       { midBoss: "golem", midBossName: "Foundry Colossus", hazard: { id: "fort", name: "Keep Ballista", desc: "The keep fires a heavy iron bolt at your front warrior every 12s." } }),
-    S("Shadow Peaks", "snow", "moor", 2200, ["hound", "carrion", "knight", "inquisitor"], 1.18,
+    S("Shadow Peaks", "snow", "moor", 2200, ["hound", "carrion", "knight", "inquisitor"], 1.20,
       "Snow falls black on the high passes. The hermits say the mountain is a grave the sky dug for itself.",
       { hazard: { id: "blizzard", name: "Black Blizzard", desc: "Blinding snow reduces ranged attack reach by 15%." } }),
-    S("Ebon Plains", "dirt", "cinder", 2500, ["golem", "knight", "debt", "hound"], 1.20,
+    S("Ebon Plains", "dirt", "cinder", 2500, ["golem", "knight", "debt", "hound"], 1.21,
       "The grass bends toward the obelisk like worshippers. Those who lie down in it never stand back up the same."),
-    S("Crimson Desert", "sand", "cinder", 2800, ["golem", "inquisitor", "drowned", "knight", "carrion"], 1.22,
+    S("Crimson Desert", "sand", "cinder", 2800, ["golem", "inquisitor", "drowned", "knight", "carrion"], 1.23,
       "The dunes are made of red sand ground from old armies. Every storm buries a war and uncovers another.",
       { hazard: { id: "sandstorm", name: "Bone-Sand Gale", desc: "Scouring winds slow all attack speeds by 10%." } }),
     S("Spirit Vale — The Collector's Throne", "moss", "moor", 3500, ["knight", "golem", "inquisitor", "levy", "drowned"], 1.24,
@@ -303,8 +305,8 @@
   const TUNE = {
     startGold: 250, income: 16, incomeGrowth: 0.12, incomeCap: 34,
     unitHp: 1.4, unitDmg: 1.15,
-    enemyHp: 0.09, enemyDmg: 0.06, enemyDef: 0.04,   // per-stage growth
-    threat: 3.3, threatStage: 0.55, threatRamp: 85,      // enemy budget/s (+ per stage, + t/ramp)
+    enemyHp: 0.09, enemyDmg: 0.065, enemyDef: 0.04,  // per-stage growth
+    threat: 3.8, threatStage: 0.50, threatRamp: 85,      // enemy budget/s (+ per stage, + t/ramp)
     surgeEvery: 36, surgeSeconds: 10,                  // surge = 10s of budget at once
     baseHp: 1200,
   };

@@ -2,7 +2,7 @@
 (function () {
   "use strict";
   const BC = window.BC;
-  const { $, h, S, SCREENS, show, applyTribeVars, openDialog, closeDialog } = BC.UI;
+  const { $, h, S, SCREENS, show, applyTribeVars, openDialog, closeDialog, unitTip, showTip, hideTipAfter } = BC.UI;
 
   // Locked thumbnails (BC Main Menu): Bloodfang a white skull on dark grey,
   // Guardvaw a leaf over a silver padlock, Goldclaw a treasure chest over a padlock.
@@ -49,7 +49,11 @@
       h("h3", {}, `${i + 1}. ${st.name}`),
       h("p", { class: "lore" }, st.lore),
       st.hazard ? h("div", { class: "hazard-tag" }, h("b", {}, `Biome Hazard — ${st.hazard.name}: `), st.hazard.desc) : null,
-      h("div", { class: "foes" }, foes.map(f => h("img", { class: "px", alt: BC.ASSETS_NAME(f), src: BC.iconURL("enemies:" + f, 0, 40), "data-tip": BC.ASSETS_NAME(f) + " — " + BC.ENEMIES[f].lore }))),
+      h("div", { class: "foes" }, foes.map(f => h("button", {
+        type: "button", class: "foe-chip", "aria-label": `${BC.ASSETS_NAME(f)} — ${BC.ENEMIES[f].lore}`,
+        "data-tip": BC.ASSETS_NAME(f) + " — " + BC.ENEMIES[f].lore,
+        onclick: e => { showTip({ target: e.currentTarget }, true); hideTipAfter(5000); },
+      }, h("img", { class: "px", alt: "", src: BC.iconURL("enemies:" + f, 0, 40) })))),
       spoils,
       h("p", {}, `Objective: raze the enemy keep (${st.keepHp} HP) before they break your Totem.` + (st.midBoss ? ` Champion: ${st.midBossName}.` : "") + (st.boss ? " The Collector King will take the field." : "")),
       h("div", { class: "btns" },
@@ -69,7 +73,7 @@
       h("div", { class: "brief-spoils" },
         h("div", {},
           h("b", {}, `Best Record with ${T.name}: ${best ? "Wave " + best : "None yet"}`),
-          h("div", {}, "Spoils from Wave 2+: 1 Runic Burn per 2 waves survived + Crimson Ash for every wave cleared."))),
+          h("div", {}, "Spoils from Wave 2+: 1 Runic Burn per 2 waves survived + Crimson Ash for every wave past Wave 1."))),
       h("div", { class: "btns" },
         h("button", { class: "stone-btn", onclick: () => closeDialog(box) }, "Back"),
         h("button", { class: "stone-btn primary", onclick: () => BC.UI.startBattle(0, true) }, "Enter the Levy"))));
@@ -121,13 +125,15 @@
         h("img", { class: "px", alt: "", src: BC.iconURL("enemies:" + id, 0, 48) }),
         h("div", {},
           h("b", {}, BC.ASSETS_NAME(id)),
-          h("div", {}, `HP ${s.hp} · DMG ${s.dmg} · DEF ${s.def} · ${e.bounty}g`),
-          traits.length ? h("div", { style: "color:#8B0000;font-size:11px" }, traits.join(" · ")) : null,
+          h("div", {}, `HP ${s.hp} · DMG ${s.dmg} · DEF ${s.def} · RNG ${s.range} · ${e.bounty}g`),
+          traits.length ? h("div", { class: "ledger-traits" }, traits.join(" · ")) : null,
           h("p", { class: "enemy-lore" }, e.lore),
           h("div", { class: "slain" }, `Slain: ${slain[id] || 0}`))));
     }
+    const T = BC.TUNE;
     box.append(h("div", { class: "parchment ledger-box" },
       h("h3", {}, `The Crown's Ledger (${total} Total Slain)`),
+      h("p", { class: "lore" }, `Base stats shown. Each chapter after the first grants foes +${Math.round(T.enemyHp * 100)}% HP, +${(T.enemyDmg * 100).toFixed(1).replace(/\.0$/, "")}% DMG, +${Math.round(T.enemyDef * 100)}% DEF, and +10% gold bounty.`),
       grid,
       h("div", { class: "btns" },
         h("button", { class: "stone-btn", onclick: () => { BC.sfx.click(); closeDialog(box, true); openHonours(); } }, "Honours"),
@@ -181,7 +187,10 @@
         h("div", {}, h("b", {}, bestWave || "—"), h("span", {}, "Best wave")),
         h("button", { type: "button", class: "metric-btn honours-btn", "data-tip": "Honours — view achievement goals and Cosmic Brand rewards", "aria-label": `Honours: ${achGot} of ${achTotal} earned. Inspect achievements`, onclick: () => { BC.sfx.click(); openHonours(); } }, h("b", {}, `${achGot}/${achTotal}`), h("span", {}, "Honours"))),
       h("div", { class: "campaign-ready" },
-        h("div", { class: "mini-lineup", role: "group", "aria-label": `Warband: ${line.join(", ")}` }, line.map(name => h("img", { class: "px", alt: "", src: BC.iconURL("units:" + name, 0, 40), "data-tip": name }))),
+        h("div", { class: "mini-lineup", role: "group", "aria-label": `Warband: ${line.join(", ")}` }, line.map(name => h("button", {
+          type: "button", class: "mini-chip", "aria-label": `Inspect ${name}`, "data-tip": unitTip(name, tribe),
+          onclick: e => { showTip({ target: e.currentTarget }, true); hideTipAfter(5000); },
+        }, h("img", { class: "px", alt: "", src: BC.iconURL("units:" + name, 0, 40) })))),
         h("button", { class: "stone-btn primary continue-campaign", onclick: () => prog === 10 ? briefEndless() : brief(nextStage) }, prog === 10 ? "Enter the Endless Levy" : prog ? "Continue campaign →" : "Begin the rebellion →")));
     BC.STAGES.forEach((st, i) => {
       const locked = i > prog;
