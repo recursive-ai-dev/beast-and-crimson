@@ -480,7 +480,8 @@ img.px { image-rendering: pixelated; }
 .wb-actions { display: flex; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
 .wb-actions .lineup-action { flex: 1 1 140px; }
 .wb-actions .slot-move { flex: 0 0 auto; padding: 8px 10px; font-size: 11px; }
-.burn-preview { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 5px 10px; align-items: center; margin: 4px 0 8px; padding: 8px 10px; border: 1px solid #8b7146; border-radius: 6px; background: rgba(20, 14, 10, .96); font-size: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, .55); }
+.burn-preview { position: sticky; top: 0; z-index: 3; display: flex; flex-wrap: wrap; gap: 5px 10px; align-items: center; margin: 4px 0 8px; padding: 8px 10px; border: 1px solid #8b7146; border-radius: 6px; background: rgba(20, 14, 10, .96); font-size: 12px; box-shadow: 0 4px 12px rgba(0, 0, 0, .55); min-height: 38px; visibility: hidden; }
+.burn-preview.is-previewing { visibility: visible; }
 .burn-preview strong { color: #f1d7a4; margin-right: 4px; }
 .burn-preview .up { color: #7dff8a; font-weight: 600; }
 .burn-preview .down { color: #ff7d7d; font-weight: 600; }

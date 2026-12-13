@@ -1,0 +1,12 @@
+Beast and Crimson - v0.11.6 Devlog
+
+Date: 2026-12-13
+
+---
+
+Warband Burn Preview Stability
+
+- Fixed the Runic Burn hover preview in the Warband pushing the burns list down on hover and pulling it back on leave, which made the list flicker and the burn buttons (Lock, Equip, reroll) hard to click. The preview now reserves its measured height while hidden, so showing or hiding it never moves the list under the pointer.
+- This also fixed the v0.11.5 GitHub CI browser-suite failure (burn-lock click timed out as the button oscillated under a stationary cursor).
+
+Available on itch.io (Web HTML5 + Linux AppImage) and GitHub Releases (.AppImage, .deb, .rpm).

@@ -64,6 +64,11 @@
   </content_rating>
 
   <releases>
+    <release version="0.11.6" date="2026-12-13">
+      <description>
+        <p>Fixed the Warband Runic Burn preview shifting the burns list on hover (which could flicker and made the burn buttons hard to click): the preview now reserves its height so the list never moves under the pointer. Also fixed the v0.11.5 browser CI failure this caused.</p>
+      </description>
+    </release>
     <release version="0.11.5" date="2026-12-13">
       <description>
         <p>Added in-battle Totem upgrades (T) and Rally/Advance stance (G), a live HUD auto-cast toggle (C) and 3x battle speed, optional Crown's Wrath mutators for bonus Ash and rarer Burns, four new Honours (including Runesmith forging), three saved Warband Presets per tribe, Keep-or-Take and Lock-Buff Runic Burn rerolls, bulk salvage by filter, and a per-unit Warband Performance breakdown with MVP on the results screen. The Collector King gains Royal Tithe, a 50% HP Royal Guard, and stun resistance; champions cast Undertow/Tremor and the Keep Ballista telegraphs its target. Also added a dedicated Unit voices volume, cached voice clips, optional narration MP3 clips, Electron window-state persistence, an F11 fullscreen toggle, and offline service-worker warming with network-first page updates.</p>

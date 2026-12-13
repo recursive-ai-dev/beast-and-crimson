@@ -180,7 +180,7 @@
       };
       const n0 = (v) => String(Math.round(v)), n1 = (v) => v.toFixed(2);
       const statsEl = h("div", { class: "stats" });
-      const previewEl = h("div", { class: "burn-preview hidden", role: "status", "aria-live": "polite" });
+      const previewEl = h("div", { class: "burn-preview", role: "status", "aria-live": "polite" });
       const PREVIEW_META = [
         ["hp", "HP", n0], ["dmg", "DMG", n0], ["def", "DEF", n0], ["atkspd", "Atk/s", n1],
         ["move", "Move", n0], ["range", "Range", n0], ["abpwr", "AbPwr", n0],
@@ -198,7 +198,9 @@
           statRow("abpwr", "Ability power", n0, cmpBase, cmpTarget), statRow("abspd", "Cooldown", (v) => v.toFixed(1) + "s", cmpBase, cmpTarget),
           statRow("rec", "Recovery / sec", n1, cmpBase, cmpTarget), statRow("cost", "Gold cost", n0, cmpBase, cmpTarget));
         if (!previewBurn) {
-          previewEl.classList.add("hidden");
+          // Keep the reserved height (visibility, not display:none) so showing
+          // a preview never shifts the burns list under the pointer.
+          previewEl.classList.remove("is-previewing");
           previewEl.textContent = "";
           return;
         }
@@ -225,7 +227,8 @@
           ...(deltas.length ? deltas : [h("span", {}, "No stat change")]),
           ...(freeDebuff ? [h("span", { class: "burn-free" }, `✦ Free debuff (${freeDebuff})`)] : []),
           ...(wasted.length ? [h("span", { class: "burn-wasted" }, `⚠ Unused: ${wasted.join(", ")}`)] : []));
-        previewEl.classList.remove("hidden");
+        previewEl.classList.add("is-previewing");
+        previewEl.style.minHeight = Math.max(38, previewEl.offsetHeight) + "px";
       };
       renderStats(null);
       info.append(

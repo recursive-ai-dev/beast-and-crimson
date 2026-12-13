@@ -138,7 +138,7 @@ async function main() {
     await screenshot("warband-phone");
     await page.click(".burn .t");
     assert.equal(await page.evaluate(name => !!BC.save.equipped[name], rewardName), false, "Clicking burn body previews stats without equipping");
-    assert.match(await page.$eval(".burn-preview:not(.hidden)", el => el.textContent), new RegExp(`Preview on ${rewardName}`));
+    assert.match(await page.$eval(".burn-preview.is-previewing", el => el.textContent), new RegExp(`Preview on ${rewardName}`));
     await page.click(".burn-lock");
     assert.equal(await page.evaluate(() => BC.save.lockedBurns.length), 1, "Lock button protects a burn");
     await page.click(".burn-lock");
