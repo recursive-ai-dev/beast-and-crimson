@@ -77,7 +77,7 @@ console.log("[OK] Every battle has its own seed, and a chosen seed reproduces it
   };
   const reference = run(60);
   assert.ok(reference, "The reference battle reached the comparison point");
-  for (const [hz, speed, jitter] of [[144, 1, 0], [240, 1, 0], [30, 1, 0], [20, 1, 0], [11, 1, 0], [60, 2, 0], [37, 2, 0], [60, 1, 0.45], [5, 1, 0]]) {
+  for (const [hz, speed, jitter] of [[144, 1, 0], [240, 1, 0], [30, 1, 0], [20, 1, 0], [11, 1, 0], [60, 2, 0], [60, 3, 0], [37, 2, 0], [60, 1, 0.45], [5, 1, 0]]) {
     assert.equal(run(hz, speed, jitter), reference, `Battle state diverged at ${hz} Hz, ${speed}x, jitter ${jitter}`);
   }
 }
@@ -313,7 +313,62 @@ console.log("[OK] Endless: champions return with their biome, and each new wave 
   assert.ok(timedEnd.enemy.max > 1400, "Timed Endless waves scale enemy keep max HP");
   assert.equal(timedEnd.ents.some(e => e.def?.boss), false, "Wave 6 skips overlapping Collector King when Foundry Colossus appears");
   assert.equal(timedEnd.ents.filter(e => e.championName === "Foundry Colossus").length, 1);
+  // Endless keep HP scales smoothly instead of blowing up exponentially past Wave 10, and Endless King keeps full scale.
+  assert.ok(timedEnd.endlessKeepHp(15) > timedEnd.endlessKeepHp(10) && timedEnd.endlessKeepHp(15) < 25000, "Endless Wave 15 keep HP stays achievable");
+  for (let w = 7; w <= 12; w++) { timedEnd.advanceEndlessWave(false); timedEnd.updateSpawner(BC.BATTLE_STEP); }
+  const endlessKing = timedEnd.ents.find(e => e.def?.boss && e.championName === "The Collector King");
+  assert.ok(endlessKing && endlessKing.scaleDraw === 2, "Wave 12 Endless Collector King spawns at full boss scale");
   timedEnd.destroy();
+
+  // Auto-cast guards for Thunderhoof Juggernaut and Trade Pact Alpha hold on empty lanes while manual casts still run.
+  const chargeTest = new BC.Battle(mockCanvas(), { tribe: "offense", stage: 0, lineup: ["Thunderhoof Juggernaut"], autocast: true, onEnd: noop });
+  const jugg = chargeTest.spawnUnit("Thunderhoof Juggernaut", chargeTest.slots[0].stats, 80); jugg.abT = 0; jugg.age = 1;
+  chargeTest.updateEnt(jugg, 1 / 60);
+  assert.equal(jugg.abT, 0, "Auto-cast holds Thunder Charge when no foe is in landing range");
+  chargeTest.spawnEnemy("collector", { x: 150 });
+  chargeTest.updateEnt(jugg, 1 / 60);
+  assert.ok(jugg.abT > 0, "Auto-cast fires Thunder Charge once an enemy is in landing range");
+  chargeTest.destroy();
+
+  const coinTest = new BC.Battle(mockCanvas(), { tribe: "greed", stage: 0, lineup: ["Trade Pact Alpha"], autocast: true, onEnd: noop });
+  const alpha = coinTest.spawnUnit("Trade Pact Alpha", coinTest.slots[0].stats, 80); alpha.abT = 0; alpha.age = 1;
+  coinTest.updateEnt(alpha, 1 / 60);
+  assert.equal(alpha.abT, 0, "Auto-cast holds Coin Rain when no enemy is within 200px");
+  assert.equal(coinTest.castBySlot(0), true, "Manual Coin Rain still triggers discount without enemies");
+  assert.ok(coinTest.player.discountT > 0);
+  coinTest.destroy();
+
+  // Boss & champion stun resistance prevents permanent stunlocks while regular enemies take full duration.
+  const stunTest = new BC.Battle(mockCanvas(), { tribe: "defense", stage: 9, lineup: ["Warden of the Wild"], onEnd: noop });
+  const kingBoss = stunTest.spawnEnemy("king", { x: 240 });
+  const champBoss = stunTest.spawnEnemy("golem", { x: 250, championName: "Foundry Colossus" });
+  const regularFoe = stunTest.spawnEnemy("collector", { x: 260 });
+  stunTest.status(kingBoss, "stun", 4);
+  near(kingBoss.status.stun.t, 1.6, 1e-6, "Collector King reduces stun duration to 40%");
+  stunTest.fx.length = 0;
+  stunTest.status(kingBoss, "stun", 4);
+  near(kingBoss.status.stun.t, 1.6, 1e-6, "Collector King ignores chained stuns during immunity");
+  assert.ok(stunTest.fx.some(f => f.kind === "text" && f.s === "RESIST"), "Resisted boss stun shows RESIST feedback");
+  for (let i = 0; i < 600; i++) stunTest.updateEnt(kingBoss, 1 / 60);
+  assert.equal(kingBoss.stunImmuneT, 0, "Boss stun immunity expires after cooldown");
+  stunTest.status(kingBoss, "stun", 4);
+  near(kingBoss.status.stun.t, 1.6, 1e-6, "Boss can be stunned again once immunity ends");
+  stunTest.status(champBoss, "stun", 4);
+  near(champBoss.status.stun.t, 2.4, 1e-6, "Mid-boss champions reduce stun duration to 60%");
+  stunTest.status(regularFoe, "stun", 4);
+  near(regularFoe.status.stun.t, 4, 1e-6, "Regular foes take full stun duration");
+  stunTest.destroy();
+
+  // Bribed allies receive Crimson Canopy healing while decoys do not.
+  const canopyTest = new BC.Battle(mockCanvas(), { tribe: "greed", stage: 0, lineup: ["Golden Totemist"], onEnd: noop });
+  const bribedAlly = canopyTest.spawnEnemy("levy", { x: 200 });
+  bribedAlly.side = "player"; bribedAlly.dir = 1; bribedAlly.hp = bribedAlly.s.hp - 20;
+  const decoy = canopyTest.decoy({ side: "player", name: "Totem Shieldbearer", base: { hp: 200, dmg: 0, def: 10 }, dir: 1, sprite: "units:Totem Shieldbearer", yOff: 0 }, 210, 200);
+  decoy.hp = 150;
+  canopyTest.updateHazard(1);
+  near(bribedAlly.hp, bribedAlly.s.hp - 18.5, 1e-6, "Bribed allies receive Crimson Canopy healing");
+  assert.equal(decoy.hp, 150, "Decoys do not receive Crimson Canopy healing");
+  canopyTest.destroy();
 
   // Scale-invariant burnQuality, burn locks, and bulk salvage.
   BC.resetSave();
@@ -339,6 +394,136 @@ console.log("[OK] Endless: champions return with their biome, and each new wave 
   BC.resolveBattleRewards(afkOutcome, { tribe: "offense", endless: true });
   assert.equal(afkOutcome.rewards.length, 0, "Zero-activity Endless retreat grants no spoils");
   assert.equal(BC.save.ash, 0);
+
+  // Collector King Royal Tithe + 50% Royal Guard summon, and mid-boss champion abilities.
+  const bossTest = new BC.Battle(mockCanvas(), { tribe: "defense", stage: 9, lineup: ["Totem Shieldbearer"], onEnd: noop });
+  const shieldUnit = bossTest.spawnUnit("Totem Shieldbearer", bossTest.slots[0].stats, 220);
+  const king2 = bossTest.spawnEnemy("king", { x: 250 });
+  bossTest.gold = 100;
+  king2.castT = 0;
+  const hpBeforeTithe = shieldUnit.hp;
+  bossTest.updateEnt(king2, 1 / 60);
+  assert.ok(shieldUnit.hp < hpBeforeTithe, "Royal Tithe damages nearby warriors");
+  assert.equal(bossTest.gold, 85, "Royal Tithe levies 15 gold");
+  king2.hp = king2.s.hp * 0.49;
+  bossTest.updateEnt(king2, 1 / 60);
+  assert.equal(bossTest.ents.filter(e => e.name === "knight" && e.side === "enemy").length, 2, "Collector King summons 2 Royal Guard knights at 50% HP");
+  bossTest.updateEnt(king2, 1 / 60);
+  assert.equal(bossTest.ents.filter(e => e.name === "knight" && e.side === "enemy").length, 2, "Royal Guard triggers only once");
+  const drownedChamp = bossTest.spawnEnemy("drowned", { x: 250, championName: "The Drowned Warden" });
+  drownedChamp.castT = 0;
+  bossTest.updateEnt(drownedChamp, 1 / 60);
+  assert.ok(shieldUnit.status.slow && shieldUnit.status.slow.v >= 0.45, "Drowned Warden casts Undertow slow");
+  const golemChamp = bossTest.spawnEnemy("golem", { x: 250, championName: "Foundry Colossus" });
+  golemChamp.castT = 0;
+  const xBeforeTremor = shieldUnit.x;
+  bossTest.updateEnt(golemChamp, 1 / 60);
+  assert.ok(shieldUnit.x < xBeforeTremor, "Foundry Colossus casts Tremor knockback");
+  bossTest.destroy();
+
+  // Totem Upgrade & Rally/Hold Stance.
+  const tac = new BC.Battle(mockCanvas(), { tribe: "offense", stage: 0, lineup: ["Beast Berserker"], onEnd: noop });
+  const baseMax = tac.player.max;
+  tac.gold = 1000;
+  assert.equal(tac.upgradeTotem(), true);
+  assert.equal(tac.totemLvl, 1);
+  assert.ok(tac.player.max > baseMax, "Totem upgrade increases max health");
+  assert.equal(tac.upgradeTotem(), true);
+  assert.equal(tac.upgradeTotem(), true);
+  assert.equal(tac.upgradeTotem(), false, "Totem upgrade caps at level 4 (totemLvl 3)");
+  const holder = tac.spawnUnit("Beast Berserker", tac.slots[0].stats, 160);
+  assert.equal(tac.toggleStance(), true);
+  assert.equal(tac.stance, "hold");
+  for (let i = 0; i < 30; i++) tac.updateEnt(holder, 1 / 60);
+  assert.equal(holder.x, 160, "Holding stance keeps warriors past rally line in formation");
+  assert.equal(tac.toggleStance(), true);
+  for (let i = 0; i < 30; i++) tac.updateEnt(holder, 1 / 60);
+  assert.ok(holder.x > 160, "Resuming advance marches warriors forward");
+  tac.paused = true;
+  assert.equal(tac.toggleStance(), false, "Stance toggle is blocked while paused");
+  tac.destroy();
+
+  // Warband Presets, Crown's Wrath mutators, new Honours, Keep-or-Take & Lock-Buff rerolls, and free debuff detection.
+  BC.resetSave();
+  BC.save.progress.offense = 4;
+  const bA = { id: 1, tier: 2, buff: "dmg", up: 25, debuff: "abpwr", down: 5 };
+  const bB = { id: 2, tier: 2, buff: "hp", up: 20, debuff: "def", down: 5 };
+  const bC = { id: 3, tier: 2, buff: "def", up: 20, debuff: "move", down: 3 };
+  BC.save.burns = [bA, bB, bC];
+  BC.save.nextId = 4;
+  BC.save.lineup.offense = ["Beast Berserker", "Warbeast Drummer", "Healing Shaman"];
+  BC.save.equipped["Beast Berserker"] = 1;
+  assert.equal(BC.burnFreeDebuff("Beast Berserker", bA), "Ability Power", "Detects zero-penalty debuff on abpwr=0 warrior");
+  assert.equal(BC.savePreset("offense", 0), true);
+  BC.save.lineup.offense = ["Beast Berserker"];
+  delete BC.save.equipped["Beast Berserker"];
+  assert.equal(BC.loadPreset("offense", 0), true);
+  assert.deepEqual(BC.lineup("offense"), ["Beast Berserker", "Warbeast Drummer", "Healing Shaman"]);
+  assert.equal(BC.save.equipped["Beast Berserker"], 1, "Preset restores equipped burns");
+
+  BC.save.ash = 50;
+  const offer = BC.rollBurnOffer(1, () => 0.5, true);
+  assert.equal(offer.buff, "dmg", "Lock-buff reroll preserves buff stat");
+  assert.equal(BC.save.ash, 35, "Tier 2 lock-buff reroll costs 15 Ash");
+  assert.equal(BC.save.burns.find(b => b.id === 1).debuff, "abpwr", "Pending reroll does not overwrite burn until accepted");
+  assert.equal(BC.applyBurnOffer(1, offer), true);
+  assert.equal(BC.save.burns.find(b => b.id === 1).debuff, offer.debuff, "Accepting offer commits new stats");
+
+  // Forging Tier 2 -> Tier 3 unlocks Runesmith Honour.
+  delete BC.save.equipped["Beast Berserker"];
+  const tier3 = BC.fuseBurns(2, () => 0.5);
+  assert.equal(tier3.tier, 3);
+  assert.ok(BC.save.achievements.forgemaster && tier3.honourBurn?.tier === 4, "Forging Tier 3+ unlocks Runesmith and awards Elder's Rune");
+
+  // Crown's Wrath mutators & Honours (pact, wrath, endless10).
+  const mutB = new BC.Battle(mockCanvas(), { tribe: "offense", stage: 0, lineup: ["Beast Berserker", "Healing Shaman"], autocast: true, mutators: ["iron_levy", "no_autocast", "tithe_tax"], onEnd: noop });
+  assert.equal(mutB.autocast, false, "Commander's Oath disables auto-cast");
+  assert.equal(mutB.gold, BC.TUNE.startGold - 50, "Crown's Tithe lowers starting gold by 50");
+  const levied = mutB.spawnEnemy("collector");
+  near(levied.base.hp, BC.ENEMIES.collector.stats.hp * 1.25, 1e-6, "Iron Levy boosts enemy HP by 25%");
+  mutB.destroy();
+
+  const wrathOut = { win: true, stats: { kills: 5, deployed: 2, goldEarned: 500, baseDmg: 10, killedByType: {} } };
+  BC.resolveBattleRewards(wrathOut, { tribe: "offense", stage: 0, endless: false, mutators: ["iron_levy", "tithe_tax"], lineup: ["Beast Berserker", "Healing Shaman"] });
+  assert.ok(BC.save.achievements.pact && BC.save.achievements.wrath, "Mercenary & 2+ mutator victory unlock Sworn in Blood and Defier of the Crown");
+  assert.ok(wrathOut.rewards.some(r => r.kind === "ash" && r.amount === 7), "Active mutators award bonus Crimson Ash");
+  const end10Out = { win: false, retreat: true, stats: { waves: 10, kills: 20, deployed: 5, killedByType: {} } };
+  BC.resolveBattleRewards(end10Out, { tribe: "offense", endless: true });
+  assert.ok(BC.save.achievements.endless10, "Wave 10 Endless unlocks Unbroken Levy");
+
+  // 3x speed & voicesVolume save normalization, incomeRate(), per-unit telemetry, and canvas hover targeting.
+  assert.equal(BC.normalizeSave({ settings: { speed: 3, voicesVolume: 0.45 } }).settings.speed, 3, "3x battle speed persists in save");
+  assert.equal(BC.normalizeSave({ settings: { voicesVolume: 0.45 } }).settings.voicesVolume, 0.45, "voicesVolume persists in save");
+  assert.equal(BC.normalizeSave({ settings: { voicesVolume: 0 } }).settings.voicesVolume, 0, "voicesVolume preserves zero");
+  assert.equal(BC.normalizeSave({}).settings.voicesVolume, 0.85, "voicesVolume defaults to 0.85");
+  const tel = new BC.Battle(mockCanvas(), { tribe: "greed", stage: 0, lineup: ["Mine Spirit", "Golden Totemist", "Healing Shaman"], onEnd: noop });
+  tel.gold = 1000;
+  const r0 = tel.incomeRate();
+  tel.deploy(0); // Mine Spirit (+2g/s passive)
+  near(tel.incomeRate(), r0 + 2, 1e-6, "incomeRate includes Mine Spirit passive");
+  tel.upgradeTotem(); // +3g/s * 1.25 (greed incomeMul)
+  near(tel.incomeRate(), r0 + 2 + 3 * 1.25, 1e-6, "incomeRate includes Totem Upgrade income");
+  tel.deploy(1); // Golden Totemist
+  const tot = tel.ents.find(e => e.name === "Golden Totemist");
+  const target = tel.spawnEnemy("collector", { x: 100 });
+  target.hp = 10;
+  tel.dealDamage(tot, target, 50, true);
+  assert.equal(tel.stats.byUnit["Golden Totemist"].deployed, 1);
+  assert.ok(tel.stats.byUnit["Golden Totemist"].dmg >= 50, "Per-unit stats track damage dealt");
+  assert.equal(tel.stats.byUnit["Golden Totemist"].kills, 1, "Per-unit stats track kills");
+  tel.deploy(2); // Healing Shaman
+  const sham = tel.ents.find(e => e.name === "Healing Shaman");
+  tot.hp = Math.max(1, tot.s.hp - 40); sham.abT = 0;
+  tel.cast(sham, false);
+  assert.ok(tel.stats.byUnit["Healing Shaman"].heal >= 35, "Per-unit stats track healing done");
+  // Hover highlights ready unit
+  tot.abT = 0; tot.x = 120; tot.yOff = 0;
+  tel.onPointerMove({ clientX: 120, clientY: 174 });
+  assert.equal(tel._hoverEntId, tot.id, "Pointer hover targets ready unit");
+  tel._pointerLeave();
+  assert.equal(tel._hoverEntId, null, "Pointer leave clears hover highlight");
+  tel.destroy();
+
   BC.resetSave();
 }
 console.log("[OK] Data integrity, burn preview/wasted-stat detection, safer forging, save transfer and text cap");

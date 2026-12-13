@@ -250,7 +250,7 @@ async function main() {
     // Honours dialog is reachable from Campaign and restores focus cleanly.
     await page.click(".honours-btn");
     assert.match(await page.$eval("#campaign .brief h3", el => el.textContent), /Honours of the Rebellion/);
-    assert.equal(await page.$$eval("#campaign .brief .honour-card", els => els.length), 4);
+    assert.equal(await page.$$eval("#campaign .brief .honour-card", els => els.length), 8);
     await page.keyboard.press("Escape");
     assert.equal(await page.$eval(".honours-btn", el => el === document.activeElement), true);
     await page.click(".bestiary-btn");

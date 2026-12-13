@@ -30,7 +30,7 @@ module.exports = async function checkClarity(browser, url, playwright) {
   }, ...(playwright ? [selector] : [{}, selector]));
   const clearControls = async () => assert.equal(await page.$eval("#tooltip", el => {
     const r = el.getBoundingClientRect();
-    return [...document.querySelectorAll(".ubtn, .cast-btn, .spell-btn, .hud-right")].every(control => {
+    return [...document.querySelectorAll(".ubtn, .cast-btn, .spell-btn, .hud-right, .upgrade-btn, .stance-btn")].every(control => {
       const c = control.getBoundingClientRect();
       return r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom;
     });
@@ -151,7 +151,7 @@ module.exports = async function checkClarity(browser, url, playwright) {
       await bounds(".battle-notices");
       assert.equal(await page.$eval(".battle-notices", el => {
         const r = el.getBoundingClientRect();
-        return [...document.querySelectorAll(".unit-slot, .spell-btn, .hud-right, .hud-mid, .battle-guide:not(.hidden)")].every(control => {
+        return [...document.querySelectorAll(".unit-slot, .spell-btn, .hud-right, .hud-mid, .tactics-dock, .battle-guide:not(.hidden)")].every(control => {
           const c = control.getBoundingClientRect();
           return r.right <= c.left || r.left >= c.right || r.bottom <= c.top || r.top >= c.bottom;
         });

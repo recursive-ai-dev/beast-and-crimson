@@ -8,13 +8,14 @@
     hideTip, unitTip, showTip, hideTipAfter, updateTip, getTipTarget,
   } = BC.UI;
 
-  let battle = null, lastStage = 0, lastEndless = false, keyHandler = null;
-  function startBattle(i, endless) {
+  let battle = null, lastStage = 0, lastEndless = false, lastMutators = [], keyHandler = null;
+  function startBattle(i, endless, mutators = []) {
     if (!endless && !(BC.STAGES[i] && i <= S().progress[S().tribe])) return;   // only ever an unlocked stage
-    show("battle", true, { prepare: () => { lastStage = i; lastEndless = !!endless; } });
+    show("battle", true, { prepare: () => { lastStage = i; lastEndless = !!endless; lastMutators = Array.isArray(mutators) ? [...mutators] : []; } });
   }
 
   const AB_KEYS = ["Q", "W", "E", "A", "S"];
+  const AB_CODES = ["KeyQ", "KeyW", "KeyE", "KeyA", "KeyS"];
   SCREENS.battle = () => {
     const tribe = S().tribe;
     applyTribeVars(tribe);
@@ -55,7 +56,13 @@
     spBtn.setAttribute("aria-label", `${T.spell.name} — Totem spell (R)`);
     spBtn.onclick = () => command(spBtn, () => battle.castSpell(false));
 
+    const upgBtn = $(".upgrade-btn", hud), upgLabelEl = $(".tac-label", upgBtn), upgStateEl = $(".tac-state", upgBtn);
+    upgBtn.onclick = () => command(upgBtn, () => battle.upgradeTotem());
+    const stanceBtn = $(".stance-btn", hud), stanceLabelEl = $(".tac-label", stanceBtn), stanceStateEl = $(".tac-state", stanceBtn);
+    stanceBtn.onclick = () => command(stanceBtn, () => battle.toggleStance());
+
     const spdBtn = $(".speed-btn", hud);
+    const nextSpeed = (cur) => (cur === 1 ? 2 : cur === 2 ? 3 : 1);
     const applySpeed = (spd) => {
       if (S().settings.speed !== spd) {
         S().settings.speed = spd;
@@ -65,9 +72,10 @@
       spdBtn.textContent = spd + "x";
       spdBtn.setAttribute("aria-label", `Battle speed: ${spd}x. Press X to change.`);
       spdBtn.classList.toggle("fast", spd > 1);
+      spdBtn.classList.toggle("turbo", spd >= 3);
     };
-    applySpeed(S().settings.speed || 1);
-    spdBtn.onclick = () => { if (!battle || battle.paused || battle.over) return; BC.sfx.click(); applySpeed((S().settings.speed || 1) === 1 ? 2 : 1); };
+    applySpeed([1, 2, 3].includes(S().settings.speed) ? S().settings.speed : 1);
+    spdBtn.onclick = () => { if (!battle || battle.paused || battle.over) return; BC.sfx.click(); applySpeed(nextSpeed(S().settings.speed || 1)); };
 
     const btnWrap = $(".unit-buttons", hud);
     btnWrap.innerHTML = "";
@@ -109,10 +117,19 @@
       const step = S().tutorial.battle;
       guiding = guiding && ["deploy", "ability", "spell"].includes(step);   // another tab may have finished it
       guide.classList.toggle("hidden", !guiding || B.paused || B.over);
-      $(".autocast", pause).disabled = guiding;
-      $(".tutorial-auto-note", pause).classList.toggle("hidden", !guiding);
-      B.autocast = !guiding && S().settings.autocast;
-      $(".cast-mode", hud).textContent = B.autocast ? "Auto-cast on" : "Manual abilities";
+      $(".autocast", pause).disabled = guiding || B.lockManual;
+      const autoNote = $(".tutorial-auto-note", pause);
+      autoNote.textContent = B.lockManual
+        ? "Commander's Oath is active: manual casting is enforced for this battle."
+        : "Manual casting is on for the tutorial. Your auto-cast setting resumes when it ends.";
+      autoNote.classList.toggle("hidden", !guiding && !B.lockManual);
+      B.autocast = !guiding && !B.lockManual && S().settings.autocast;
+      const cm = $(".cast-mode", hud);
+      cm.textContent = B.lockManual ? "Oath: Manual" : B.autocast ? "Auto-cast on" : "Manual abilities";
+      cm.classList.toggle("on", B.autocast);
+      cm.classList.toggle("locked", guiding || B.lockManual);
+      cm.setAttribute("aria-pressed", String(B.autocast));
+      cm.setAttribute("aria-disabled", String(B.paused || B.over || guiding || B.lockManual));
       btns.forEach(b => b.classList.toggle("guide-target", guiding && step === "deploy"));
       castBtns.forEach(b => b.classList.toggle("guide-target", guiding && step === "ability"));
       spBtn.classList.toggle("guide-target", guiding && step === "spell");
@@ -157,8 +174,20 @@
     addEventListener("blur", onBlur);
 
     // Cached HUD element references and dirty-checked writers avoid redundant DOM/ARIA churn.
-    const goldValEl = $(".gold-val", hud), goldSlabEl = $(".gold-slab", hud);
+    const goldValEl = $(".gold-val", hud), goldRateEl = $(".gold-rate", hud), goldSlabEl = $(".gold-slab", hud);
     const timeEl = $(".battle-time", hud), castModeEl = $(".cast-mode", hud);
+    const toggleAutocast = () => {
+      if (!battle || battle.paused || battle.over) return;
+      if (battle.lockManual) { toast("Commander's Oath is active: manual casting only."); return; }
+      if (guiding) { toast("Finish or skip the tutorial to enable Auto-cast."); return; }
+      S().settings.autocast = !S().settings.autocast;
+      $(".autocast", pause).checked = S().settings.autocast;
+      BC.persist();
+      BC.sfx.click();
+      renderGuide(battle);
+      battle.onHud(battle, true);
+    };
+    castModeEl.onclick = toggleAutocast;
     const hpBarEl = $(".hp-bar", hud), hpLiquidEl = $(".hp-liquid", hud), hpTextEl = $(".hp-text", hud);
     const keepBarEl = $(".keep-bar", hud), keepFillEl = $(".keep-fill", hud), keepNameEl = $(".keep-name", hud);
     const spCoolEl = $(".cool", spBtn), spStateEl = $(".spell-state", spBtn);
@@ -188,7 +217,7 @@
     let lastGoldShown = -1, goldPopTimer = null;
     let hudTick = 0;
     battle = new BC.Battle($("#battle-canvas"), {
-      tribe, stage: lastStage, endless: lastEndless, lineup: line,
+      tribe, stage: lastStage, endless: lastEndless, lineup: line, mutators: lastMutators,
       autocast: !guiding && S().settings.autocast, speed: S().settings.speed || 1, toast, announce,
       onEnd: (r) => endBattle(r),
       onWave: (wave) => {
@@ -212,6 +241,9 @@
         }
         lastGoldShown = gFloor;
         setText(goldValEl, gFloor);
+        const rate = B.incomeRate ? Math.round(B.incomeRate()) : 0;
+        setText(goldRateEl, `+${rate}/s`);
+        updateTip(goldSlabEl, `Gold: ${gFloor} (+${rate}/s)\nEarned over time, from Totem upgrades, and from slain foes.`);
         setText(timeEl, B.endless ? `${fmtTime(B.t)} · Next ${Math.max(1, Math.ceil(B.waveT))}s` : fmtTime(B.t));
         const curHp = Math.max(0, Math.ceil(B.player.hp)), maxHp = Math.round(B.player.max);
         const curKeep = Math.max(0, Math.ceil(B.enemy.hp)), maxKeep = Math.round(B.enemy.max);
@@ -224,9 +256,11 @@
         updateTip(hpBarEl, `Totem health: ${curHp} / ${maxHp}\nIf your Totem falls, the battle is lost.`);
         setCss(keepFillEl, "width", Math.max(0, B.enemy.hp / B.enemy.max * 100).toFixed(1) + "%");
         updateTip(keepBarEl, `${B.stage.name} · ${curKeep} / ${maxKeep} HP\nRaze the keep to win.`);
-        updateTip(castModeEl, B.autocast
-          ? "Auto-cast — warriors and your Totem cast automatically when ready (toggle in Pause or Settings)"
-          : "Manual casting — press Q/W/E/A/S or tap Cast when an ability is ready (toggle Auto-cast in Pause or Settings)");
+        updateTip(castModeEl, B.lockManual
+          ? "Commander's Oath — manual casting is enforced for this battle"
+          : B.autocast
+            ? "Auto-cast ON — click or press C to switch to manual casting"
+            : "Manual casting — click or press C to enable Auto-cast (Q/W/E/A/S casts manually)");
         if (B.endless) setText(keepNameEl, B.stage.name);
         const spK = B.player.spellCd / T.spell.cd;
         const spellReason = T.spell.unavailable?.(B);
@@ -240,6 +274,27 @@
         setAttr(spBtn, "aria-disabled", String(spBtn.disabled || !spellReady));
         setAttr(spBtn, "aria-label", `${T.spell.name} (R). ${spellState}`);
         updateTip(spBtn, `${T.spell.name} · ${spellState}\n${T.spell.desc}\nCast: R / Tap Totem`);
+        const upgCost = B.totemUpgradeCost();
+        const upgShort = upgCost ? Math.max(0, Math.ceil(upgCost - B.gold)) : 0;
+        const upgState = !upgCost ? "Maxed" : upgShort ? `Need ${upgShort} more gold` : `${upgCost} gold`;
+        setText(upgLabelEl, `Totem Lv ${B.totemLvl + 1}`);
+        setText(upgStateEl, !upgCost ? "MAX" : `${upgCost}g`);
+        setClass(upgBtn, "poor", !!upgCost && upgShort > 0);
+        setClass(upgBtn, "maxed", !upgCost);
+        upgBtn.disabled = B.paused || B.over;
+        setAttr(upgBtn, "aria-disabled", String(upgBtn.disabled || !upgCost || upgShort > 0));
+        setAttr(upgBtn, "aria-label", `Upgrade Totem to level ${B.totemLvl + 2} (T). ${upgState}`);
+        updateTip(upgBtn, `Upgrade Totem (Lv ${B.totemLvl + 1}/4) · ${upgState}\n+3 gold/s income, +25% Totem bolt damage, and +10% max Totem health.\nKey: T`);
+        const holding = B.stance === "hold";
+        setText(stanceLabelEl, holding ? "Holding" : "Advance");
+        setText(stanceStateEl, holding ? "Charge" : "Rally");
+        setClass(stanceBtn, "holding", holding);
+        stanceBtn.disabled = B.paused || B.over;
+        setAttr(stanceBtn, "aria-pressed", String(holding));
+        setAttr(stanceBtn, "aria-label", `Vanguard stance: ${holding ? "Holding at rally line. Press G to charge." : "Advancing. Press G to rally."}`);
+        updateTip(stanceBtn, holding
+          ? "Stance: Holding Rally Line\nWarriors assemble ahead of your Totem and still fight foes in reach.\nPress G to unleash a coordinated charge."
+          : "Stance: Advancing\nWarriors march straight toward the keep.\nPress G to hold at a rally line before surges.");
         const hz = B.stage.hazard;
         setClass(hazard, "hidden", !hz || B.paused || B.over);
         if (hazard.classList.contains("hidden") && getTipTarget() === hazard) hideTip();
@@ -252,7 +307,7 @@
         setClass(warningEl, "hidden", !showSurge);
         if (showSurge) setText(warningEl, `Enemy surge in ${Math.ceil(B.surgeT)}s`);
         let alive = 0;
-        for (const e of B.ents) if (!e.dead && e.side === "player" && e.kind === "unit") alive++;
+        for (const e of B.ents) if (!e.dead && e.side === "player" && e.kind !== "decoy") alive++;
         if (depEl.dataset.n !== String(alive)) {
           depEl.dataset.n = alive; depEl.innerHTML = "";
           for (let i = 0; i < Math.min(alive, 8); i++) depEl.append(h("i"));
@@ -304,22 +359,28 @@
         return;
       }
       if (battle.paused || e.repeat) return;
-      // Shift changes event.key to punctuation on many keyboard layouts.
+      // Shift changes event.key to punctuation on many keyboard layouts; e.code also supports non-QWERTY layouts.
       const digit = /^Digit[1-5]$/.test(e.code) ? e.code.slice(-1) : e.key;
+      const abSlot = AB_KEYS.includes(e.key.toUpperCase()) ? AB_KEYS.indexOf(e.key.toUpperCase()) : AB_CODES.indexOf(e.code);
       if (digit >= "1" && digit <= "5") {
         if (e.shiftKey) command(castBtns[+digit - 1], () => battle.castBySlot(+digit - 1));
         else command(btns[+digit - 1], () => battle.deploy(+digit - 1));
-      } else if (AB_KEYS.includes(e.key.toUpperCase())) {
-        const slot = AB_KEYS.indexOf(e.key.toUpperCase());
-        command(castBtns[slot], () => battle.castBySlot(slot));
-      } else if (e.key === "f" || e.key === "F") {
+      } else if (abSlot >= 0) {
+        command(castBtns[abSlot], () => battle.castBySlot(abSlot));
+      } else if (e.key === "f" || e.key === "F" || e.code === "KeyF") {
         hideTip();
         battle.castAny();
-      } else if (e.key === "r" || e.key === "R" || e.key === "0") {
+      } else if (e.key === "r" || e.key === "R" || e.code === "KeyR" || e.key === "0") {
         command(spBtn, () => battle.castSpell(false));
-      } else if (e.key.toLowerCase() === "x") {
+      } else if (e.key === "t" || e.key === "T" || e.code === "KeyT") {
+        command(upgBtn, () => battle.upgradeTotem());
+      } else if (e.key === "g" || e.key === "G" || e.code === "KeyG") {
+        command(stanceBtn, () => battle.toggleStance());
+      } else if (e.key === "c" || e.key === "C" || e.code === "KeyC") {
+        toggleAutocast();
+      } else if (e.key.toLowerCase() === "x" || e.code === "KeyX") {
         e.preventDefault();
-        if (!e.repeat) applySpeed((S().settings.speed || 1) === 1 ? 2 : 1);
+        if (!e.repeat) applySpeed(nextSpeed(S().settings.speed || 1));
       }
     };
     addEventListener("keydown", keyHandler);
@@ -339,7 +400,7 @@
   let lastResult = null;
   function endBattle(r) {
     if (!r || r.resolved) return;
-    BC.resolveBattleRewards(r, { tribe: S().tribe, stage: lastStage, endless: lastEndless });
+    BC.resolveBattleRewards(r, { tribe: S().tribe, stage: lastStage, endless: lastEndless, mutators: lastMutators, lineup: battle?.lineup || BC.lineup(S().tribe) });
     lastResult = r;
     show("result", true, { required: true });
   }
@@ -356,6 +417,32 @@
     const statList = [["Foes slain", s.kills], ["Gold earned", Math.round(s.goldEarned)], ["Warriors sent", s.deployed], ["Fallen", s.lost], ["Abilities", s.abilities], ["Time", fmtTime(s.time || 0)]];
     if (r.endless) statList.unshift(["Waves Reached", s.waves || 1]);
     statList.forEach(([k, v]) => tabs.append(h("div", { class: "stab" }, h("b", {}, v), h("span", {}, k))));
+    const breakdown = $("#result .unit-breakdown");
+    if (breakdown) {
+      breakdown.innerHTML = "";
+      const entries = Object.entries(s.byUnit || {})
+        .filter(([, u]) => (u.deployed || 0) > 0 || (u.dmg || 0) > 0 || (u.heal || 0) > 0)
+        .map(([name, u]) => ({ name, ...u, score: (u.dmg || 0) + (u.heal || 0) * 1.2 }))
+        .sort((a, b) => b.score - a.score);
+      if (entries.length) {
+        const topScore = entries[0].score;
+        breakdown.append(
+          h("div", { class: "ub-title" }, "Warband Performance"),
+          h("div", { class: "ub-grid" }, entries.map((u, idx) => {
+            const isMvp = idx === 0 && topScore > 0;
+            const parts = [];
+            if (u.dmg >= 1) parts.push(`${Math.round(u.dmg)} DMG`);
+            if (u.heal >= 1) parts.push(`${Math.round(u.heal)} Aid`);
+            if (u.kills > 0) parts.push(`${u.kills} K`);
+            if (!parts.length) parts.push(`${u.deployed} sent`);
+            return h("div", { class: "ub-card" + (isMvp ? " mvp" : "") },
+              h("img", { class: "px", alt: "", src: BC.iconURL("units:" + u.name, 0, 32) }),
+              h("div", { class: "ub-copy" },
+                h("b", {}, u.name, isMvp ? h("span", { class: "mvp-badge" }, "★ MVP") : null),
+                h("span", {}, parts.join(" · "))));
+          })));
+      }
+    }
     const rw = $("#result .rewards");
     rw.innerHTML = "";
     const unitRewards = [];
@@ -412,7 +499,7 @@
       const ach = r.rewards.filter(x => x.kind === "achievement");
       if (ach.length) rw.append(h("div", { class: "reward-line" }, ach.map(x => { const t = BC.BURN_TIERS[x.burn.tier]; return h("div", { class: "reward-card", style: `border-color:${t.color}` }, h("div", { style: "color:#ffd700" }, "✦ " + BC.ACHIEVEMENTS[x.id].name), h("b", { style: `color:${t.color}` }, t.name)); })));
     }
-    $("#result .retry").onclick = () => startBattle(lastStage, lastEndless);
+    $("#result .retry").onclick = () => startBattle(lastStage, lastEndless, lastMutators);
     $("#result .to-menu").onclick = () => show("menu", true);
     const mw = $("#result .manage-warband");
     const firstBurn = r.rewards.find(x => x.burn)?.burn;

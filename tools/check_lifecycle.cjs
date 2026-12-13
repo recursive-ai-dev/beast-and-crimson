@@ -122,6 +122,37 @@ timers.delete(watchdogId); watchdog();
 assert.equal(ducked, false, "Narration watchdog unducks audio if onend never fires");
 assert.equal(BC.narrating(), false);
 
+// MP3-first narration ducks audio and falls back to speechSynthesis on playback error.
+const fakeAudios = [];
+env.Audio = function (src) {
+  const listeners = {};
+  const el = {
+    src, volume: 1, paused: false, currentTime: 0,
+    pause() { this.paused = true; },
+    addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
+    emit(ev) { for (const fn of (listeners[ev] || [])) fn(); },
+    play() { return Promise.resolve(); },
+  };
+  fakeAudios.push(el);
+  return el;
+};
+BC.NARRATION_CLIPS["intro:0"] = "assets/voice/narrator-01.mp3";
+const spokenBefore = spoken.length;
+BC.narrate("Clipped line", "intro:0");
+assert.equal(fakeAudios.length, 1);
+assert.equal(BC.narrating(), true);
+assert.equal(ducked, true, "MP3 narration ducks music and ambience");
+fakeAudios[0].emit("ended");
+assert.equal(BC.narrating(), false);
+assert.equal(ducked, false, "MP3 narration unducks when clip finishes");
+assert.equal(spoken.length, spokenBefore, "TTS is skipped when MP3 succeeds");
+BC.narrate("Fallback line", "intro:0");
+fakeAudios[1].emit("error");
+assert.equal(spoken.length, spokenBefore + 1, "Failed MP3 narration falls back to speechSynthesis");
+BC.cancelNarration();
+delete BC.NARRATION_CLIPS["intro:0"];
+delete env.Audio;
+
 const sources = [];
 const param = () => ({ value: 0, setValueAtTime: noop, exponentialRampToValueAtTime: noop, cancelScheduledValues: noop, setTargetAtTime: noop });
 const node = () => ({ gain: param(), frequency: param(), Q: param(), connect(other) { return other; }, disconnect() { this.disconnected = true; }, start: noop, stop() { this.stopped = true; } });

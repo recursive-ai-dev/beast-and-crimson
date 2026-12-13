@@ -8,6 +8,8 @@
   const GROUND = 166;          // top of the ground band
   const BASE_X = 34;           // player totem centre
   const KEEP_X = 446;          // enemy keep centre
+  const RALLY_X = 148;         // vanguard rally point when holding stance
+  const TOTEM_COSTS = [140, 240, 380];
   const GOLD_CAP = 2500;
   const STEP = 1 / 60;         // the simulation always advances by this, so results cannot depend on the display
   const MAX_FRAME = 0.1;       // the most real time one frame may simulate; slower devices play in slow motion
@@ -27,7 +29,11 @@
       this.onWave = opts.onWave || (() => {});
       this.toast = opts.toast || (() => {});
       this.announce = opts.announce || this.toast;
-      this.autocast = !!opts.autocast;
+      this.mutators = Array.isArray(opts.mutators)
+        ? [...new Set(opts.mutators.filter(id => Object.hasOwn(BC.MUTATORS || {}, id)))]
+        : [];
+      this.lockManual = this.mutators.includes("no_autocast");
+      this.autocast = !this.lockManual && !!opts.autocast;
       this.speed = opts.speed || 1;
 
       const mods = this.tribe.mods;
@@ -35,8 +41,10 @@
       const baseHp = T.baseHp * (mods.baseHp || 1);
       this.player = { id: "player", hp: baseHp, max: baseHp, discountT: 0, fallen: [], atkT: 0, animT: 0, spellCd: 0 };
       this.enemy = { id: "enemy", hp: this.stage.keepHp, max: this.stage.keepHp };
-      this.gold = T.startGold;
-      this.incomeMul = mods.income || 1;
+      this.gold = Math.max(50, T.startGold - (this.mutators.includes("tithe_tax") ? 50 : 0));
+      this.incomeMul = (mods.income || 1) * (this.mutators.includes("tithe_tax") ? 0.8 : 1);
+      this.totemLvl = 0;
+      this.stance = "advance";
       this.ents = [];
       this.fx = [];      // impacts / texts / projectiles
       this.zones = [];
@@ -59,19 +67,25 @@
       this.fxRandom = BC.makeRng(this.seed ^ 0x9E3779B9);
       this._accum = 0;
       this.slots = this.lineup.map(name => ({ name, stats: BC.unitStats(name, opts.tribe), cd: 0 }));
-      this.stats = { kills: 0, killedByType: {}, goldEarned: 0, deployed: 0, abilities: 0, lost: 0, dmg: 0, baseDmg: 0, bossKilled: false, waves: 1, keepsBroken: 0 };
+      this.stats = { kills: 0, killedByType: {}, goldEarned: 0, deployed: 0, abilities: 0, lost: 0, dmg: 0, baseDmg: 0, bossKilled: false, waves: 1, keepsBroken: 0, byUnit: {} };
       this.embers = [];
       this.weather = [];
       this.shakeT = 0;
       this.shakeAmp = 0;
       this._ruinT = 0;
       this._won = null;
+      this._hoverEntId = null;
+      this._hoverTotem = false;
       this.bg = this.renderBackground();
       this.loadBackdrop();
       this.ctx.imageSmoothingEnabled = false;
 
       this._pointer = (e) => this.onPointer(e);
+      this._pointerMove = (e) => this.onPointerMove(e);
+      this._pointerLeave = () => { this._hoverEntId = null; this._hoverTotem = false; if (this.cv.style) this.cv.style.cursor = ""; };
       canvas.addEventListener("pointerdown", this._pointer);
+      canvas.addEventListener("pointermove", this._pointerMove);
+      canvas.addEventListener("pointerleave", this._pointerLeave);
       this._last = performance.now();
       this._raf = requestAnimationFrame((t) => this.loop(t));
     }
@@ -81,6 +95,19 @@
       cancelAnimationFrame(this._raf);
       clearTimeout(this._endTimer);
       this.cv.removeEventListener("pointerdown", this._pointer);
+      this.cv.removeEventListener("pointermove", this._pointerMove);
+      this.cv.removeEventListener("pointerleave", this._pointerLeave);
+      if (this.cv.style) this.cv.style.cursor = "";
+    }
+
+    unitStat(name) {
+      return this.stats.byUnit[name] || (this.stats.byUnit[name] = { dmg: 0, heal: 0, kills: 0, deployed: 0 });
+    }
+
+    incomeRate() {
+      let inc = (Math.min(this.T.incomeCap, this.T.income + this.t * this.T.incomeGrowth) + this.totemLvl * 3) * this.incomeMul;
+      for (const e of this.ents) if (!e.dead && e.side === "player" && e.passive && e.passive.gold) inc += e.passive.gold;
+      return inc;
     }
 
     loadBackdrop() {
@@ -105,6 +132,7 @@
       const u = this.spawnUnit(slot.name, slot.stats, BASE_X + 22);
       this.burst(u.x, LANE_Y + u.yOff, this.auraOf(u), 8, "ring");
       this.stats.deployed++;
+      this.unitStat(slot.name).deployed++;
       BC.sfx.deploy();
       BC.audio?.playUnitVoice?.(slot.name);
       this.onAction("deploy", this);
@@ -112,6 +140,42 @@
     }
 
     costOf(slot) { return Math.round(slot.stats.cost * (this.player.discountT > 0 ? 0.75 : 1)); }
+
+    totemUpgradeCost() { return TOTEM_COSTS[this.totemLvl] || 0; }
+
+    upgradeTotem() {
+      if (this.paused || this.over) return false;
+      const cost = this.totemUpgradeCost();
+      if (!cost) { this.toast("Totem is already at maximum level"); return false; }
+      if (this.gold < cost) { this.toast("Totem upgrade: need " + Math.ceil(cost - this.gold) + " more gold"); return false; }
+      this.gold -= cost;
+      this.totemLvl++;
+      const hpAdd = Math.round(this.T.baseHp * (this.tribe.mods.baseHp || 1) * 0.1);
+      this.player.max += hpAdd;
+      this.player.hp = Math.min(this.player.max, this.player.hp + hpAdd);
+      this.player.animT = 0.5;
+      this.burst(BASE_X, LANE_Y - 24, this.tribe.colors.ink, 16, "ring");
+      this.text(BASE_X + 12, LANE_Y - 78, "TOTEM LV " + (this.totemLvl + 1), "#FFD700", 1.2);
+      BC.sfx.chime();
+      this.onHud(this, true);
+      return true;
+    }
+
+    toggleStance() {
+      if (this.paused || this.over) return false;
+      this.stance = this.stance === "advance" ? "hold" : "advance";
+      if (this.stance === "hold") {
+        this.text(RALLY_X, LANE_Y - 46, "RALLY LINE", this.tribe.colors.ink, 1.0);
+        this.burst(RALLY_X, LANE_Y - 2, this.tribe.colors.ink, 8, "ring");
+        BC.sfx.shield?.();
+      } else {
+        this.text(RALLY_X, LANE_Y - 46, "CHARGE!", "#FFD700", 1.1);
+        this.burst(RALLY_X, LANE_Y - 2, "#FFD700", 10, "sparks");
+        BC.sfx.drums();
+      }
+      this.onHud(this, true);
+      return true;
+    }
 
     spawnUnit(name, stats, x, hpFrac) {
       const def = BC.UNITS[name];
@@ -129,14 +193,19 @@
       const b = Object.assign({}, def.stats);
       const T = this.T, i = this.stageIdx;
       b.hp *= 1 + T.enemyHp * i; b.dmg *= 1 + T.enemyDmg * i; b.def *= 1 + T.enemyDef * i;
+      if (this.mutators.includes("iron_levy")) { b.hp *= 1.25; b.dmg *= 1.2; }
       if (extra && extra.hpMul) b.hp *= extra.hpMul;
       if (extra && extra.dmgMul) b.dmg *= extra.dmgMul;
+      const champCast = extra && extra.championName && !def.boss
+        ? (id === "drowned" ? { champCastCd: 11, champCast: "undertow" } : id === "golem" ? { champCastCd: 12, champCast: "tremor" } : null)
+        : null;
+      const castCd = (champCast && champCast.champCastCd) || def.castCd || 0;
       return this.mk(Object.assign({
         side: "enemy", kind: "enemy", name: id, base: b, x: KEEP_X - 26, dir: -1,
         sprite: "enemies:" + id, def, bounty: Math.round(def.bounty * (1 + 0.1 * this.stageIdx) * (extra && extra.bountyMul || 1)),
         scaleDraw: (extra && extra.scale) || def.scale || 1,
-        castT: def.castCd ? def.castCd * 0.6 : 0,
-      }, extra || {}));
+        castT: castCd ? castCd * 0.6 : 0,
+      }, champCast || {}, extra || {}));
     }
 
     mk(o) {
@@ -203,9 +272,7 @@
         this.updateWeather(dt);
       }
       // economy
-      let inc = Math.min(this.T.incomeCap, this.T.income + this.t * this.T.incomeGrowth) * this.incomeMul;
-      for (const e of this.ents) if (!e.dead && e.side === "player" && e.passive && e.passive.gold) inc += e.passive.gold;
-      this.addGold(inc * dt, null, true);
+      this.addGold(this.incomeRate() * dt, null, true);
       if (this.player.discountT > 0) this.player.discountT -= dt;
       if (this.player.animT > 0) this.player.animT = Math.max(0, this.player.animT - dt);
       if (this.player.spellCd > 0) this.player.spellCd = Math.max(0, this.player.spellCd - dt);
@@ -254,6 +321,11 @@
       else if (hz === "sandstorm") this.weather.push({ kind: "sand", x: W + 10, y: 40 + r() * 165, vx: -85 - r() * 45, vy: 6 + r() * 8, l: 0, max: 1.8, col: r() < 0.5 ? "#d96b43" : "#e6a96b" });
     }
 
+    endlessKeepHp(wave) {
+      const n = Math.max(0, wave - 1);
+      return Math.round(1400 * (1 + 0.35 * n + 0.04 * n * n));
+    }
+
     advanceEndlessWave(keepBroken) {
       this.wave++;
       this.hazardT = this.ballistaT = 0;
@@ -271,7 +343,7 @@
       });
       if (keepBroken) {
         this.stats.keepsBroken++;
-        this.enemy.max = Math.round(1400 * Math.pow(1.35, this.wave - 1));
+        this.enemy.max = this.endlessKeepHp(this.wave);
         this.enemy.hp = this.enemy.max;
         this.healBase(this.player, this.player.max * 0.25);
         this.addGold(120 + this.wave * 20, { x: KEEP_X - 30 });
@@ -281,7 +353,7 @@
           g.x -= i * 14;
         }
       } else {
-        const nextMax = Math.round(1400 * Math.pow(1.35, this.wave - 1));
+        const nextMax = this.endlessKeepHp(this.wave);
         const frac = Math.max(0, Math.min(1, this.enemy.hp / Math.max(1, this.enemy.max)));
         this.enemy.max = nextMax;
         this.enemy.hp = Math.max(1, Math.round(nextMax * frac));
@@ -294,11 +366,12 @@
       }
       if (this.wave % 3 === 0 && !st.midBoss && !st.boss) {
         const isKing = this.wave % 6 === 0;
-        const b = this.spawnEnemy(isKing ? "king" : "golem", { scale: 1.5, hpMul: 1.35, dmgMul: 1.15, bountyMul: 1.5, championName: isKing ? "The Collector King" : "Iron Colossus" });
+        const b = this.spawnEnemy(isKing ? "king" : "golem", { scale: isKing ? 2 : 1.5, hpMul: 1.35, dmgMul: 1.15, bountyMul: 1.5, championName: isKing ? "The Collector King" : "Iron Colossus" });
         b.yOff = -4;
-        this.burst(b.x, LANE_Y - 12, "#ff6a1a", 16, "pillar");
-        this.shake(2.5, 0.35);
-        this.announce((b.name === "king" ? "The Collector King" : "An Iron Golem") + " enters the lane!");
+        this.burst(b.x, LANE_Y - 12, isKing ? "#FFD700" : "#ff6a1a", isKing ? 22 : 16, "pillar");
+        this.shake(isKing ? 3.5 : 2.5, isKing ? 0.45 : 0.35);
+        this.announce(b.championName + " enters the lane!");
+        (BC.sfx.boss || BC.sfx.drums)();
       }
       this.toast(`Wave ${this.wave}: ${st.name}!`);
       BC.sfx.drums();
@@ -314,7 +387,7 @@
       while (this[timer] >= period) {
         this[timer] -= period;
         if (hz.id === "canopy") {
-          for (const e of this.ents) if (!e.dead && e.side === "player" && e.kind === "unit") this.heal(e, 1.5);
+          for (const e of this.ents) if (!e.dead && e.side === "player" && e.kind !== "decoy") this.heal(e, 1.5);
         } else if (hz.id === "lava") {
           for (const e of this.ents) if (!e.dead && e.kind !== "decoy") this.dealDamage(null, e, 2, true);
         } else if (hz.id === "fort") {
@@ -390,7 +463,7 @@
         if (t) {
           this.player.atkT = 1.2;
           this.player.animT = 0.5;
-          this.dealDamage(null, t, (12 + 4 * this.stageIdx) * (this.tribe.mods.totem || 1));
+          this.dealDamage(null, t, (12 + 4 * this.stageIdx) * (this.tribe.mods.totem || 1) * (1 + this.totemLvl * 0.25));
           this.fx.push({ kind: "bolt", x0: BASE_X, y0: LANE_Y - 50, x1: t.x, y1: LANE_Y - 14 + t.yOff, t: 0, dur: 0.2, col: this.tribe.colors.ink });
         }
       }
@@ -415,6 +488,7 @@
       e.age += dt;
       e.animT += dt;
       if (e.flash > 0) e.flash -= dt;
+      if (e.stunImmuneT > 0) e.stunImmuneT = Math.max(0, e.stunImmuneT - dt);
       // buffs / statuses
       e.buffs = e.buffs.filter(b => (b.t -= dt) > 0);
       for (const k of Object.keys(e.status)) {
@@ -431,23 +505,72 @@
         e.abT = Math.max(0, e.abT - dt);
         if (this.autocast && e.abT === 0 && e.age > 0.5) this.cast(e, true);
       }
-      if (e.def && e.def.castCd && !e.status.stun) {
+      if (e.def?.boss && e.side === "enemy" && !e.royalGuardDone && e.hp <= e.s.hp * 0.5) {
+        e.royalGuardDone = true;
+        this.burst(e.x, LANE_Y - 12, "#FFD700", 20, "pillar");
+        this.shake(3, 0.35);
+        this.text(e.x, LANE_Y - 62, "ROYAL GUARD!", "#FFD700", 1.3);
+        BC.sfx.drums();
+        for (let i = 0; i < 2; i++) {
+          const g = this.spawnEnemy("knight", { x: Math.min(KEEP_X - 22, e.x + 12 + i * 16) });
+          this.burst(g.x, LANE_Y - 12, "#FFD700", 8, "sparks");
+        }
+      }
+      const castCd = e.champCastCd || e.def?.castCd;
+      const onCast = e.champCast || e.def?.onCast;
+      if (castCd && !e.status.stun) {
         e.castT = Math.max(0, (e.castT || 0) - dt);
         if (e.castT === 0) {
-          if (e.def.onCast === "heresy") {
+          if (onCast === "heresy") {
             const t = this.nearestEnemy(e, e.s.range + 30);
             if (t) {
-              e.castT = e.def.castCd;
+              e.castT = castCd;
               this.status(t, "burn", 3, e.s.dmg * 0.4, e);
               if (t.ability) t.abT = Math.min(t.s.abspd, (t.abT || 0) + 2.5);
               this.text(t.x, LANE_Y - 44 + t.yOff, "HERESY!", "#ff4500", 0.9);
             }
-          } else if (e.def.onCast === "aegis") {
+          } else if (onCast === "aegis") {
             const allies = this.alliesNear(e.x, 70, e.side);
             if (allies.length > 1) {
-              e.castT = e.def.castCd;
+              e.castT = castCd;
               allies.forEach(a => this.shield(a, 18 + 2 * this.stageIdx));
               this.text(e.x, LANE_Y - 46 + e.yOff, "AEGIS", "#ffd700", 0.9);
+            }
+          } else if (onCast === "royal_tithe") {
+            const ts = this.enemiesNear(e.x, 95, e.side);
+            if (ts.length) {
+              e.castT = castCd;
+              e.anim = "attack"; e.animT = 0;
+              this.burst(e.x, LANE_Y - 8, "#FFD700", 18, "ring");
+              this.shake(2.4, 0.25);
+              ts.forEach(t => { this.dealDamage(e, t, e.s.dmg * 0.75); this.knock(t, 18 * e.dir); });
+              if (e.side === "enemy" && this.gold > 0) {
+                const levy = Math.min(Math.floor(this.gold), 15);
+                if (levy > 0) { this.gold -= levy; this.text(e.x, LANE_Y - 44, "-" + levy + "g", "#FFD700"); }
+              }
+              this.text(e.x, LANE_Y - 58, "ROYAL TITHE!", "#FFD700", 1.15);
+              (BC.sfx.boss || BC.sfx.drums)();
+            }
+          } else if (onCast === "undertow") {
+            const ts = this.enemiesNear(e.x, 115, e.side);
+            if (ts.length) {
+              e.castT = castCd;
+              e.anim = "attack"; e.animT = 0;
+              this.burst(e.x, LANE_Y - 4, "#8cdcff", 14, "ring");
+              ts.forEach(t => { this.dealDamage(e, t, e.s.dmg * 0.6); this.status(t, "slow", 3, 0.45, e); });
+              this.text(e.x, LANE_Y - 50, "UNDERTOW!", "#8cdcff", 1.0);
+              BC.sfx.cast();
+            }
+          } else if (onCast === "tremor") {
+            const ts = this.enemiesNear(e.x, 95, e.side);
+            if (ts.length) {
+              e.castT = castCd;
+              e.anim = "attack"; e.animT = 0;
+              this.burst(e.x, LANE_Y - 2, "#ff9f1c", 14, "ring");
+              this.shake(2, 0.2);
+              ts.forEach(t => { this.dealDamage(e, t, e.s.dmg * 0.7); this.knock(t, 24 * e.dir); });
+              this.text(e.x, LANE_Y - 50, "TREMOR!", "#ff9f1c", 1.0);
+              BC.sfx.hit();
             }
           }
         }
@@ -463,9 +586,14 @@
       } else if (baseDist <= reach) {
         this.attack(e, dt, null);
       } else {
-        if (e.kind !== "decoy") e.x += e.dir * e.s.move * dt;
-        if (e.anim !== "walk" && e.anim !== "attack") { e.anim = "walk"; e.animT = 0; }
-        if (e.anim === "attack" && e.animT > 0.5) { e.anim = "walk"; e.animT = 0; }
+        const holding = e.side === "player" && e.kind !== "decoy" && this.stance === "hold" && e.x >= RALLY_X;
+        if (e.kind !== "decoy" && !holding) {
+          e.x += e.dir * e.s.move * dt;
+          if (e.anim !== "walk" && e.anim !== "attack") { e.anim = "walk"; e.animT = 0; }
+        } else if (e.anim === "walk") {
+          e.anim = "idle"; e.animT = 0;
+        }
+        if (e.anim === "attack" && e.animT > 0.5) { e.anim = holding ? "idle" : "walk"; e.animT = 0; }
       }
       e.x = Math.max(BASE_X, Math.min(KEEP_X, e.x));
     }
@@ -505,7 +633,10 @@
         const dmg = e.s.dmg * (e.def && e.def.boss ? 2 : 1);
         side.hp -= dmg;
         side.flash = 0.15;
-        if (e.side === "player") this.stats.dmg += dmg; else this.stats.baseDmg += dmg;
+        if (e.side === "player") {
+          this.stats.dmg += dmg;
+          if (e.kind === "unit") this.unitStat(e.name).dmg += dmg;
+        } else this.stats.baseDmg += dmg;
         const tx = e.side === "player" ? KEEP_X - 10 : BASE_X + 10;
         if (ranged) this.fx.push({ kind: "bolt", style, x0: e.x, y0: LANE_Y - 18 + e.yOff, x1: tx, y1: LANE_Y - 40, t: 0, dur: 0.18, col: e.side === "player" ? this.auraOf(e) : "#ff8c42" });
         this.burst(tx, LANE_Y - 34, e.side === "player" ? "#ffd166" : "#ff5a36", 4, "sparks");
@@ -521,7 +652,10 @@
       if (t.shield > 0) { const a = Math.min(t.shield, d); t.shield -= a; d -= a; }
       t.hp -= d;
       t.flash = 0.12;
-      if (src && src.side === "player") this.stats.dmg += d;
+      if (src && src.side === "player") {
+        this.stats.dmg += d;
+        if (src.kind === "unit") this.unitStat(src.name).dmg += d;
+      }
       if (d >= 1) {
         this.text(t.x + (this.fxRandom() * 10 - 5), LANE_Y - 34 + t.yOff, Math.round(d), t.side === "player" ? "#ff6b6b" : "#fff3d6");
         if (!raw && d >= 18) this.burst(t.x, LANE_Y - 16 + t.yOff, t.side === "player" ? "#ff6b6b" : (src ? this.auraOf(src) : "#fff3d6"), 4, "sparks");
@@ -541,6 +675,7 @@
         this.stats.killedByType[t.name] = (this.stats.killedByType[t.name] || 0) + 1;
         const g = Math.round(t.bounty * (this.tribe.mods.bounty || 1));
         this.addGold(g, t);
+        if (src && src.side === "player" && src.kind === "unit") this.unitStat(src.name).kills++;
         if (src && src.passive && src.passive.killStack) src.kills++;
         if (t.def && t.def.boss) this.stats.bossKilled = true;
       } else if (t.kind === "unit") {
@@ -663,16 +798,28 @@
       const h = Math.min(amt, t.s.hp - t.hp);
       t.hp += h;
       if (h >= 1) {
+        if (this._caster && this._caster.side === "player" && this._caster.kind === "unit") this.unitStat(this._caster.name).heal += h;
         this.text(t.x, LANE_Y - 38 + t.yOff, "+" + Math.round(h), "#7dff8a");
         if (h >= 8) BC.sfx.heal?.();
       }
     }
     shield(t, amt) {
-      if (amt > t.shield) BC.sfx.shield?.();
+      if (amt > t.shield) {
+        if (this._caster && this._caster.side === "player" && this._caster.kind === "unit") this.unitStat(this._caster.name).heal += amt - t.shield;
+        BC.sfx.shield?.();
+      }
       t.shield = Math.max(t.shield, amt);
     }
     // The strongest value and the longest duration stand, and a damage tick in progress carries on.
     status(t, kind, dur, v = 0, src = this._caster || null) {
+      if (kind === "stun" && (t.def?.boss || t.championName)) {
+        if ((t.stunImmuneT || 0) > 0) {
+          this.text(t.x, LANE_Y - 46 + t.yOff, "RESIST", "#ffd166", 0.75);
+          return;
+        }
+        dur *= t.def?.boss ? 0.4 : 0.6;
+        t.stunImmuneT = dur + (t.def?.boss ? 6 : 4);
+      }
       const cur = t.status[kind];
       if (!cur) { t.status[kind] = { t: dur, v, acc: 0, src }; return; }
       cur.t = Math.max(cur.t, dur);
@@ -706,7 +853,7 @@
     revive(u, frac) {
       const f = this.player.fallen.pop();
       if (!f) return null;
-      return this.spawnUnit(f.name, f.base, u.x - 10, frac);
+      return this.spawnUnit(f.name, f.base, Math.max(BASE_X + 12, u.x - 10), frac);
     }
     impact(u, t) { this.fx.push({ kind: "impact", sprite: u.sprite, x: t.x, y: LANE_Y - 32 + t.yOff, t: 0, dur: 0.36 }); }
     shake(amp, dur = 0.25) {
@@ -788,6 +935,24 @@
     }
 
     // -------------------------------------------------------------- input --
+    onPointerMove(ev) {
+      if (this.paused || this.over || !this.cv.getBoundingClientRect) return;
+      const r = this.cv.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const x = (ev.clientX - r.left) * W / r.width;
+      const y = (ev.clientY - r.top) * H / r.height;
+      let best = null, bd = 22;
+      for (const e of this.ents) {
+        if (e.dead || e.side !== "player" || !e.ability || e.abT > 0) continue;
+        const d = Math.hypot(e.x - x, (LANE_Y - 16 + e.yOff) - y);
+        if (d < bd) { bd = d; best = e; }
+      }
+      this._hoverEntId = best ? best.id : null;
+      const onTotem = !best && x < BASE_X + 38 && y > LANE_Y - 90 && y < LANE_Y + 10;
+      this._hoverTotem = onTotem && this.player.spellCd <= 0 && !this.tribe.spell.unavailable?.(this);
+      if (this.cv.style) this.cv.style.cursor = (this._hoverEntId || this._hoverTotem) ? "pointer" : "";
+    }
+
     onPointer(ev) {
       if (this.paused || this.over) return;
       const r = this.cv.getBoundingClientRect();
@@ -910,6 +1075,11 @@
         g.beginPath(); g.ellipse(BASE_X, LANE_Y - 4, 28, 7, 0, 0, Math.PI * 2); g.stroke();
         g.globalAlpha = 1;
       }
+      if (this._hoverTotem && !this.paused && !this.over) {
+        g.strokeStyle = "#fff3d6"; g.lineWidth = 1.5; g.globalAlpha = 0.75;
+        g.beginPath(); g.ellipse(BASE_X, LANE_Y - 4, 30, 8, 0, 0, Math.PI * 2); g.stroke();
+        g.lineWidth = 1; g.globalAlpha = 1;
+      }
       BC.drawFrame(g, "props:campfire", Math.floor(t * 7) % 4, BASE_X + 20, LANE_Y - 38, 1);
       const ef = this.enemy.flash || 0;
       const keepCell = (window.BC_ASSETS?.keeps?.[this.stage.keep]?.cell) || 32;
@@ -938,6 +1108,18 @@
             g.fillRect(Math.round(mx), Math.round(my), 2, 2);
           }
         }
+        g.globalAlpha = 1;
+      }
+
+      // rally banner when holding formation
+      if (this.stance === "hold") {
+        const pulse = BC.reducedMotion ? 0.65 : 0.5 + 0.25 * Math.sin(t * 5);
+        g.strokeStyle = this.tribe.colors.ink; g.globalAlpha = pulse;
+        g.beginPath(); g.moveTo(RALLY_X, LANE_Y - 30); g.lineTo(RALLY_X, LANE_Y + 6); g.stroke();
+        g.fillStyle = this.tribe.colors.ink;
+        g.beginPath(); g.moveTo(RALLY_X, LANE_Y - 30); g.lineTo(RALLY_X + 10, LANE_Y - 25); g.lineTo(RALLY_X, LANE_Y - 20); g.closePath(); g.fill();
+        g.globalAlpha = pulse * 0.6;
+        g.beginPath(); g.ellipse(RALLY_X, LANE_Y + 2, 10, 3, 0, 0, Math.PI * 2); g.stroke();
         g.globalAlpha = 1;
       }
 
@@ -1040,6 +1222,25 @@
           }
         }
       }
+      // Keep Ballista targeting telegraph (1.2s warning before firing)
+      if (!this.over && this.stage.hazard?.id === "fort" && this.ballistaT >= 10.8) {
+        const front = this.alliesNear(KEEP_X, 420).sort((a, b) => b.x - a.x)[0];
+        if (front) {
+          const prog = Math.min(1, (this.ballistaT - 10.8) / 1.2);
+          const tx = front.x, ty = LANE_Y - 14 + front.yOff;
+          g.save();
+          g.strokeStyle = prog > 0.65 ? "#ff4500" : "#ff9f1c";
+          g.globalAlpha = 0.35 + 0.45 * prog;
+          g.setLineDash([4, 3]);
+          g.beginPath(); g.moveTo(KEEP_X - 20, LANE_Y - 56); g.lineTo(tx, ty); g.stroke();
+          g.setLineDash([]);
+          const rad = 11 - prog * 4;
+          g.beginPath(); g.arc(tx, ty, rad, 0, Math.PI * 2); g.stroke();
+          g.beginPath(); g.moveTo(tx - rad - 2, ty); g.lineTo(tx + rad + 2, ty); g.moveTo(tx, ty - rad - 2); g.lineTo(tx, ty + rad + 2); g.stroke();
+          g.restore();
+        }
+      }
+
       // Active champion / Collector King health banners on canvas
       const bosses = this.ents.filter(e => !e.dead && e.side === "enemy" && (e.def?.boss || e.championName)).slice(0, 2);
       bosses.forEach((boss, idx) => {
@@ -1070,10 +1271,16 @@
       const bob = (e.anim === "walk" && !BC.reducedMotion && !e.dead)
         ? Math.abs(Math.sin(e.age * (e.kind === "enemy" ? 8 : 7.2))) * (e.kind === "enemy" ? 1.5 : 1.7)
         : 0;
-      // shadow
+      // shadow + subtle faction base tick for crowded-lane readability
       g.fillStyle = "rgba(0,0,0,0.36)";
       const shadowR = Math.max(3, (10 * sc) * (1 - bob * 0.06));
       g.beginPath(); g.ellipse(drawX, LANE_Y + e.yOff, shadowR, 3, 0, 0, Math.PI * 2); g.fill();
+      if (!e.dead && e.kind !== "decoy") {
+        g.fillStyle = e.side === "player" ? this.tribe.colors.ink : "#d6b268";
+        g.globalAlpha = 0.55;
+        g.fillRect(Math.round(drawX - 3), Math.round(LANE_Y + e.yOff + 2), 6, 1);
+        g.globalAlpha = 1;
+      }
       // boss / champion menacing ring
       if (!e.dead && e.side === "enemy" && (e.def?.boss || e.championName)) {
         g.strokeStyle = e.def?.boss ? "#FFD700" : "#ff6a1a";
@@ -1084,8 +1291,10 @@
       // ready-ability circle (luminescent tribal ring)
       if (e.ability && e.abT === 0 && !e.dead) {
         const p = BC.reducedMotion ? 1 : 0.5 + 0.5 * Math.sin(this.t * 6);
-        g.strokeStyle = this.auraOf(e); g.globalAlpha = 0.5 + 0.5 * p; g.lineWidth = 1;
-        g.beginPath(); g.ellipse(drawX, LANE_Y + e.yOff, 14, 5, 0, 0, Math.PI * 2); g.stroke();
+        const hovered = e.id === this._hoverEntId;
+        g.strokeStyle = hovered ? "#fff8dc" : this.auraOf(e); g.globalAlpha = hovered ? 0.95 : 0.5 + 0.5 * p; g.lineWidth = hovered ? 1.5 : 1;
+        g.beginPath(); g.ellipse(drawX, LANE_Y + e.yOff, hovered ? 16 : 14, hovered ? 6 : 5, 0, 0, Math.PI * 2); g.stroke();
+        g.lineWidth = 1;
         for (let i = 0; i < 6; i++) { const a = (BC.reducedMotion ? 0 : this.t * 2) + i * Math.PI / 3; g.fillStyle = this.auraOf(e); g.fillRect(drawX + Math.cos(a) * 14 - 1, LANE_Y + e.yOff + Math.sin(a) * 5 - 1, 2, 2); }
         g.globalAlpha = 1;
       }

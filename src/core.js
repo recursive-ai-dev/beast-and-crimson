@@ -10,9 +10,9 @@
     v: SAVE_VERSION, tribe: null, seenIntro: false, lastPlayed: 0, nextId: 1,
     progress: { offense: 0, defense: 0, greed: 0 },
     endless: { offense: 0, defense: 0, greed: 0 },
-    lineup: {}, burns: [], lockedBurns: [], equipped: {}, ash: 0, bestiary: {}, newUnits: [],
+    lineup: {}, presets: { offense: [null, null, null], defense: [null, null, null], greed: [null, null, null] }, burns: [], lockedBurns: [], equipped: {}, ash: 0, bestiary: {}, newUnits: [],
     tutorial: { battle: "deploy", burn: "equip" },
-    settings: { sound: true, masterVolume: 0.8, musicVolume: 0.55, effectsVolume: 0.8, ambienceVolume: 0.4, autocast: false, narration: true, ambience: true, speed: 1, motion: "system", burnFilter: "all", burnSort: "tier" },
+    settings: { sound: true, masterVolume: 0.8, musicVolume: 0.55, effectsVolume: 0.8, voicesVolume: 0.85, ambienceVolume: 0.4, autocast: false, narration: true, ambience: true, speed: 1, motion: "system", burnFilter: "all", burnSort: "tier" },
     achievements: {},
   });
   const record = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
@@ -30,10 +30,10 @@
     }
     const settings = record(src.settings);
     for (const key of ["sound", "autocast", "narration", "ambience"]) if (typeof settings[key] === "boolean") out.settings[key] = settings[key];
-    for (const key of ["masterVolume", "musicVolume", "effectsVolume", "ambienceVolume"]) {
+    for (const key of ["masterVolume", "musicVolume", "effectsVolume", "voicesVolume", "ambienceVolume"]) {
       if (Number.isFinite(settings[key])) out.settings[key] = Math.max(0, Math.min(1, settings[key]));
     }
-    out.settings.speed = settings.speed === 2 ? 2 : 1;
+    out.settings.speed = [1, 2, 3].includes(settings.speed) ? settings.speed : 1;
     out.settings.scene = settings.scene === 1 ? 1 : 0;
     out.settings.motion = ["system", "reduced", "full"].includes(settings.motion) ? settings.motion : "system";
     out.settings.burnFilter = settings.burnFilter === "unbound" || /^tier:[0-6]$/.test(settings.burnFilter) || Object.hasOwn(BC.BURN_STATS, settings.burnFilter) ? settings.burnFilter : "all";
@@ -52,6 +52,20 @@
     const equipped = new Set();
     for (const [name, id] of Object.entries(record(src.equipped))) if (Object.hasOwn(BC.UNITS, name) && ids.has(id) && !equipped.has(id)) {
       out.equipped[name] = id; equipped.add(id);
+    }
+    const rawPresets = record(src.presets);
+    for (const tribe of Object.keys(out.progress)) {
+      const list = Array.isArray(rawPresets[tribe]) ? rawPresets[tribe] : [];
+      out.presets[tribe] = [0, 1, 2].map(i => {
+        const p = record(list[i]);
+        const pl = Array.isArray(p.lineup) ? p.lineup.filter(n => typeof n === "string" && Object.hasOwn(BC.UNITS, n)).slice(0, 5) : [];
+        if (!pl.length) return null;
+        const pe = {}, used = new Set();
+        for (const [name, id] of Object.entries(record(p.equipped))) {
+          if (pl.includes(name) && ids.has(id) && !used.has(id)) { pe[name] = id; used.add(id); }
+        }
+        return { lineup: [...new Set(pl)], equipped: pe };
+      });
     }
     for (const key of Object.keys(BC.ENEMIES)) out.bestiary[key] = count(record(src.bestiary)[key]);
     for (const key of Object.keys(BC.ACHIEVEMENTS)) if (record(src.achievements)[key]) out.achievements[key] = count(src.achievements[key]) || 1;
@@ -184,6 +198,33 @@
     return added;
   }
 
+  function savePreset(tribe, slot) {
+    if (!Object.hasOwn(BC.TRIBES, tribe) || !Number.isInteger(slot) || slot < 0 || slot > 2) return false;
+    const l = lineup(tribe).slice();
+    const eq = {};
+    for (const name of l) if (save.equipped[name]) eq[name] = save.equipped[name];
+    save.presets = save.presets || { offense: [null, null, null], defense: [null, null, null], greed: [null, null, null] };
+    if (!Array.isArray(save.presets[tribe])) save.presets[tribe] = [null, null, null];
+    save.presets[tribe][slot] = { lineup: l, equipped: eq };
+    persist();
+    return true;
+  }
+
+  function loadPreset(tribe, slot) {
+    const p = save.presets?.[tribe]?.[slot];
+    if (!p || !Array.isArray(p.lineup) || !p.lineup.length) return false;
+    save.lineup[tribe] = p.lineup.slice();
+    const valid = lineup(tribe);
+    const owned = new Set(save.burns.map(b => b.id));
+    for (const [name, burnId] of Object.entries(p.equipped || {})) {
+      if (!valid.includes(name) || !owned.has(burnId)) continue;
+      for (const k of Object.keys(save.equipped)) if (save.equipped[k] === burnId) delete save.equipped[k];
+      save.equipped[name] = burnId;
+    }
+    persist();
+    return true;
+  }
+
   function advanceTutorial(action) {
     if (action === "equip" && save.tutorial.burn === "equip") save.tutorial.burn = "done";
     else {
@@ -258,6 +299,12 @@
     return wasted;
   }
 
+  function burnFreeDebuff(name, burn) {
+    const unit = BC.UNITS[name];
+    if (!unit || !burn) return "";
+    return unit.stats[burn.debuff] === 0 && BC.BURN_STATS[burn.debuff] ? BC.BURN_STATS[burn.debuff].label : "";
+  }
+
   const burnText = (b) => {
     const s = BC.BURN_STATS;
     const upTxt = s[b.buff].inverse ? `-${b.up}% ${s[b.buff].label}` : `+${b.up}% ${s[b.buff].label}`;
@@ -318,6 +365,25 @@
     return { count, ash };
   }
 
+  function salvageBurnsByIds(idList) {
+    const want = new Set(idList || []);
+    const eqIds = new Set(Object.values(save.equipped));
+    const locked = new Set(save.lockedBurns || []);
+    let ash = 0, count = 0;
+    save.burns = save.burns.filter(b => {
+      if (want.has(b.id) && !eqIds.has(b.id) && !locked.has(b.id)) {
+        ash += (b.tier + 1) * 2;
+        count++;
+        return false;
+      }
+      return true;
+    });
+    if (!count) return { count: 0, ash: 0 };
+    save.ash = (save.ash || 0) + ash;
+    persist();
+    return { count, ash };
+  }
+
   function fuseCandidates(tier) {
     if (!Number.isInteger(tier) || tier < 0 || tier >= 5) return [];
     const eqIds = new Set(Object.values(save.equipped));
@@ -336,6 +402,12 @@
     for (const k of Object.keys(save.equipped)) if (drop.has(save.equipped[k])) delete save.equipped[k];
     const forged = makeBurn(tier + 1, rand);
     save.burns.push(forged);
+    if (forged.tier >= 3 && !save.achievements.forgemaster) {
+      save.achievements.forgemaster = Date.now();
+      const bonus = makeBurn(BC.ACHIEVEMENTS.forgemaster.reward, rand);
+      save.burns.push(bonus);
+      forged.honourBurn = bonus;
+    }
     persist();
     return forged;
   }
@@ -352,6 +424,32 @@
     return true;
   }
 
+  function rollBurnOffer(id, rand, lockBuff = false) {
+    rand = rand || Math.random;
+    const b = save.burns.find(x => x.id === id);
+    if (!b) return null;
+    const cost = (b.tier + 1) * (lockBuff ? 5 : 3);
+    if ((save.ash || 0) < cost) return null;
+    save.ash -= cost;
+    const keys = Object.keys(BC.BURN_STATS);
+    const buff = lockBuff ? b.buff : keys[Math.floor(rand() * keys.length)];
+    const other = keys.filter(k => k !== buff);
+    const debuff = other[Math.floor(rand() * other.length)];
+    const u = BC.BURN_STATS[buff].up, d = BC.BURN_STATS[debuff].down;
+    const up = Math.round((u[0] + rand() * (u[1] - u[0])) * BC.TIER_UP[b.tier] * 10) / 10;
+    const down = Math.round((d[0] + rand() * (d[1] - d[0])) * BC.TIER_DOWN[b.tier] * 10) / 10;
+    persist();
+    return { id: b.id, tier: b.tier, buff, up, debuff, down, lockBuff: !!lockBuff, cost };
+  }
+
+  function applyBurnOffer(id, offer) {
+    const b = save.burns.find(x => x.id === id);
+    if (!b || !offer || !Object.hasOwn(BC.BURN_STATS, offer.buff) || !Object.hasOwn(BC.BURN_STATS, offer.debuff) || offer.buff === offer.debuff) return false;
+    Object.assign(b, { buff: offer.buff, up: offer.up, debuff: offer.debuff, down: offer.down });
+    persist();
+    return true;
+  }
+
   /**
    * Pure, once-only battle reward & achievement resolver.
    * Mutates `outcome` with `.resolved = true` and `.rewards` so repeated calls (e.g. a second
@@ -364,7 +462,12 @@
     const stageIdx = Number.isInteger(opts.stage) ? opts.stage : 0;
     const endless = !!(opts.endless ?? outcome.endless);
     const rand = opts.rand || Math.random;
+    const mutators = Array.isArray(opts.mutators)
+      ? [...new Set(opts.mutators.filter(id => Object.hasOwn(BC.MUTATORS || {}, id)))]
+      : [];
+    const activeLineup = Array.isArray(opts.lineup) ? opts.lineup : (tribe ? lineup(tribe) : []);
     outcome.endless = endless;
+    outcome.mutators = mutators;
     outcome.rewards = [];
     const st = outcome.stats || {};
     for (const [k, cnt] of Object.entries(st.killedByType || {})) {
@@ -376,11 +479,11 @@
       if (active) save.endless[tribe] = Math.max(save.endless[tribe] || 0, waves);
       const burnCount = active && waves >= 2 ? Math.floor(waves / 2) : 0;
       for (let i = 0; i < burnCount; i++) {
-        const b = makeBurn(rollTier(Math.min(9, waves), rand), rand);
+        const b = makeBurn(rollTier(Math.min(9, waves + mutators.length), rand), rand);
         save.burns.push(b);
         outcome.rewards.push({ kind: "burn", burn: b });
       }
-      const ashGain = active && waves >= 2 ? (waves - 1) * 2 : 0;
+      const ashGain = active && waves >= 2 ? (waves - 1) * 2 + Math.floor(waves * mutators.length) : 0;
       if (ashGain > 0) {
         save.ash = (save.ash || 0) + ashGain;
         outcome.rewards.push({ kind: "ash", amount: ashGain });
@@ -397,9 +500,14 @@
       }
       const n = firstClear ? 2 : 1;
       for (let i = 0; i < n; i++) {
-        const b = makeBurn(rollTier(stageIdx, rand), rand);
+        const b = makeBurn(rollTier(Math.min(9, stageIdx + mutators.length), rand), rand);
         save.burns.push(b);
         outcome.rewards.push({ kind: "burn", burn: b });
+      }
+      const mutAsh = mutators.reduce((sum, id) => sum + (BC.MUTATORS[id]?.ash || 0), 0);
+      if (mutAsh > 0) {
+        save.ash = (save.ash || 0) + mutAsh;
+        outcome.rewards.push({ kind: "ash", amount: mutAsh });
       }
     }
     // Achievements — the only source of Cosmic Brands.
@@ -409,6 +517,9 @@
       regicide: !!st.bossKilled,
       tithe: (st.goldEarned || 0) >= 3000,
       tribes: ["offense", "defense", "greed"].every(k => save.progress[k] >= 10),
+      endless10: endless && (st.waves || 0) >= 10,
+      pact: outcome.win && activeLineup.some(n => BC.UNITS[n]?.tribe && BC.UNITS[n].tribe !== tribe),
+      wrath: outcome.win && !endless && mutators.length >= 2,
     };
     for (const [id, ok] of Object.entries(earned)) {
       if (!ok || done[id]) continue;
@@ -984,20 +1095,27 @@
       cleanupTimer = setTimeout(cleanup, 1500);
     } };
   }
-  // Tribe narration: a guttural, whispering voice that warns rather than describes.
-  let utterance = null, pendingVoice = null, narrateWatchdog = null;
+  // Tribe & intro narration: plays pre-recorded MP3 clips from NARRATION_CLIPS when registered,
+  // falling back automatically to browser speechSynthesis when unavailable or on error.
+  const NARRATION_CLIPS = {};
+  let utterance = null, narrationAudio = null, pendingVoice = null, narrateWatchdog = null;
   function cancelNarration() {
     utterance = null;
+    if (narrationAudio) {
+      const a = narrationAudio;
+      narrationAudio = null;
+      a.pause();
+      try { a.currentTime = 0; } catch {}
+    }
     clearTimeout(narrateWatchdog); narrateWatchdog = null;
     if (pendingVoice) { pendingVoice(); pendingVoice = null; }
     if (window.speechSynthesis) speechSynthesis.cancel();
     BC.audio?.duckNarration(false);
   }
   /** True from the moment a line is queued until it finishes or is cancelled. */
-  const narrating = () => utterance !== null;
-  function narrate(text) {
-    if (document.hidden || !save.settings.sound || !save.settings.masterVolume || !save.settings.narration || !window.speechSynthesis) return;
-    cancelNarration();
+  const narrating = () => utterance !== null || narrationAudio !== null;
+  function speakTts(text) {
+    if (!window.speechSynthesis) return;
     const u = new SpeechSynthesisUtterance(text);
     utterance = u;
     u.pitch = 0.1; u.rate = 0.72; u.volume = 0.9 * save.settings.masterVolume;
@@ -1029,6 +1147,35 @@
       pendingVoice = () => { clearTimeout(timer); speechSynthesis.removeEventListener("voiceschanged", ready); };
     }
   }
+  function narrate(text, clipKey) {
+    if (document.hidden || !save.settings.sound || !save.settings.masterVolume || !save.settings.narration) return;
+    cancelNarration();
+    const clip = (clipKey && NARRATION_CLIPS[clipKey]) || NARRATION_CLIPS[text];
+    if (clip && typeof Audio === "function") {
+      const el = new Audio(clip);
+      narrationAudio = el;
+      el.volume = Math.min(1, 0.9 * save.settings.masterVolume);
+      const finishAudio = () => {
+        if (narrationAudio !== el) return;
+        clearTimeout(narrateWatchdog); narrateWatchdog = null;
+        narrationAudio = null;
+        try { el.pause(); } catch {}
+        BC.audio?.duckNarration(false);
+      };
+      const fallback = () => {
+        if (narrationAudio !== el) return;
+        finishAudio();
+        speakTts(text);
+      };
+      el.addEventListener("ended", finishAudio, { once: true });
+      el.addEventListener("error", fallback, { once: true });
+      BC.audio?.duckNarration(true);
+      narrateWatchdog = setTimeout(finishAudio, Math.max(5000, text.length * 160 + 3000));
+      el.play().catch(fallback);
+      return;
+    }
+    speakTts(text);
+  }
 
   function validateData() {
     const errs = [];
@@ -1054,9 +1201,9 @@
 
   Object.assign(BC, {
     save, persist, resetSave, exportSave, importSave, normalizeSave, validateData,
-    tribeUnits, unlockedUnits, mercenaryUnits, lineup, addToLineup, fillLineup,
+    tribeUnits, unlockedUnits, mercenaryUnits, lineup, addToLineup, fillLineup, savePreset, loadPreset,
     advanceTutorial, skipTutorial, resetTutorial, makeRng,
-    makeBurn, rollTier, unitStats, burnText, burnWastedStats, burnQuality, isBurnLocked, toggleBurnLock, salvageBurn, salvageUnboundByTier, fuseCandidates, fuseBurns, rerollBurn, resolveBattleRewards,
-    images, assetWarnings, loadImageWithRetry, loadAssets, loadStageArt, drawFrame, iconURL, sfx, ambience, narrate, narrating, cancelNarration,
+    makeBurn, rollTier, unitStats, burnText, burnWastedStats, burnFreeDebuff, burnQuality, isBurnLocked, toggleBurnLock, salvageBurn, salvageUnboundByTier, salvageBurnsByIds, fuseCandidates, fuseBurns, rerollBurn, rollBurnOffer, applyBurnOffer, resolveBattleRewards,
+    images, assetWarnings, loadImageWithRetry, loadAssets, loadStageArt, drawFrame, iconURL, sfx, ambience, NARRATION_CLIPS, narrate, narrating, cancelNarration,
   });
 })();

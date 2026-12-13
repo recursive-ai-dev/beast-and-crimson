@@ -105,7 +105,7 @@
     "Golden Beffalo": U("greed", "Tank", [140, 360, 14, 14, 0.6, 20, 22, 20, 14, 2],
       { name: "Golden Horns", desc: "Charges into the line, damaging and hurling back every foe close by.", run: (B, u) => { const ts = B.enemiesNear(u.x + 20 * u.dir, 50); if (!ts.length) return false; B.burst?.(u.x + 20 * u.dir, 184, "#FFD700", 12, "ring"); ts.forEach(t => { B.hit(u, t, u.s.abpwr * 2); B.knock(t, 40 * u.dir); B.impact(u, t); }); } }),
     "Trade Pact Alpha": U("greed", "Commander", [200, 180, 12, 6, 0.8, 20, 60, 25, 16, 1],
-      { name: "Coin Rain", desc: "Gold falls on the enemy line (2x ability power, area) and all deployments cost 25% less for 8s.", run: (B, u) => { const t = B.nearestEnemy(u, 200); if (t) { B.burst?.(t.x, 142, "#FFD700", 20, "rain"); B.enemiesNear(t.x, 60).forEach(e => { B.hit(u, e, u.s.abpwr * 2); B.impact(u, e); }); } B.side(u).discountT = 8; } }),
+      { name: "Coin Rain", desc: "Gold falls on the enemy line (2x ability power, area) and all deployments cost 25% less for 8s.", autoReady: (B, u) => !!B.nearestEnemy(u, 200), run: (B, u) => { const t = B.nearestEnemy(u, 200); if (t) { B.burst?.(t.x, 142, "#FFD700", 20, "rain"); B.enemiesNear(t.x, 60).forEach(e => { B.hit(u, e, u.s.abpwr * 2); B.impact(u, e); }); } B.side(u).discountT = 8; } }),
 
     // ---- DEFENSE (Guardvaw) -----------------------------------------------
     "Totem Shieldbearer": U("defense", "Tank", [70, 390, 14, 22, 0.75, 18, 22, 0, 12, 2],
@@ -148,7 +148,7 @@
     "Battle Mage": U("offense", "Caster", [150, 150, 16, 5, 0.8, 20, 100, 38, 11, 0.5],
       { name: "Arcane Volley", desc: "Four arcane bolts strike random foes in range for 2.5x ability power each.", run: (B, u) => { const ts = B.enemiesNear(u.x, u.s.range + 40); if (!ts.length) return false; for (let i = 0; i < 4; i++) { const t = ts[B.rnd(ts.length)]; B.beam?.(u.x, 162 + u.yOff - i * 3, t.x, 174 + t.yOff, "#ff6a1a", "arcane"); B.hit(u, t, u.s.abpwr * 2.5); B.impact(u, t); } } }),
     "Thunderhoof Juggernaut": U("offense", "Juggernaut", [170, 500, 28, 18, 0.75, 26, 24, 25, 11, 2],
-      { name: "Thunder Charge", desc: "Charges forward, knocking back and stunning foes in its path for 1.5s.", run: (B, u) => { const x0 = u.x; u.x = Math.max(34 + 18, Math.min(446 - 22, u.x + 50 * u.dir)); B.slash?.(x0, u.x, "#ff9f1c"); B.burst?.(u.x, 186, "#ff9f1c", 14, "ring"); const ts = B.enemiesNear(u.x, 50); ts.forEach(t => { B.hit(u, t, u.s.abpwr * 2); B.knock(t, 50 * u.dir); B.status(t, "stun", 1.5); B.impact(u, t); }); } }),
+      { name: "Thunder Charge", desc: "Charges forward, knocking back and stunning foes in its path for 1.5s.", autoReady: (B, u) => B.enemiesNear(Math.max(34 + 18, Math.min(446 - 22, u.x + 50 * u.dir)), 50).length > 0, run: (B, u) => { const x0 = u.x; u.x = Math.max(34 + 18, Math.min(446 - 22, u.x + 50 * u.dir)); B.slash?.(x0, u.x, "#ff9f1c"); B.burst?.(u.x, 186, "#ff9f1c", 14, "ring"); const ts = B.enemiesNear(u.x, 50); ts.forEach(t => { B.hit(u, t, u.s.abpwr * 2); B.knock(t, 50 * u.dir); B.status(t, "stun", 1.5); B.impact(u, t); }); } }),
     "Skytalon Raider": U("offense", "Raider", [115, 195, 22, 7, 1.2, 44, 24, 26, 10, 1],
       { name: "Swoop", desc: "Flies over the front line to strike the rearmost foe for 3x ability power.", run: (B, u) => { const t = B.rearmostEnemy(u, 260); if (!t) return false; B.slash?.(u.x, t.x, "#ffd76a", true); B.hit(u, t, u.s.abpwr * 3); B.impact(u, t); } }),
   };
@@ -166,7 +166,7 @@
     carrion: E([80, 12, 0, 1.2, 40, 20, 14], { lore: "They follow the collectors, and feast after." }),
     drowned: E([260, 18, 6, 0.8, 16, 50, 30], { lore: "What the river would not keep.", onHit: "slow" }),
     debt: E([160, 6, 4, 0.8, 16, 20, 15], { lore: "Every unpaid coin, congealed.", onHit: "steal" }),
-    king: E([3200, 45, 30, 0.6, 10, 34, 400], { lore: "He has never once looked at the faces he taxes.", boss: true, scale: 2 }),
+    king: E([3200, 45, 30, 0.6, 10, 34, 400], { lore: "He has never once looked at the faces he taxes.", boss: true, scale: 2, castCd: 14, onCast: "royal_tithe" }),
   };
 
   // Ten stages across the CSV biomes.
@@ -261,12 +261,23 @@
     "Skytalon Raider": "She was thrown from the cliffs of Shadow Peaks for refusing to pay a toll. She did not fall.",
   };
 
+  // Challenge mutators ("Crown's Wrath") — optional difficulty modifiers for extra Ash and higher Burn odds.
+  const MUTATORS = {
+    iron_levy: { id: "iron_levy", name: "Iron Levy", desc: "Enemy legions gain +25% HP and +20% DMG.", ash: 3 },
+    no_autocast: { id: "no_autocast", name: "Commander's Oath", desc: "Auto-cast is disabled for this battle.", ash: 3 },
+    tithe_tax: { id: "tithe_tax", name: "Crown's Tithe", desc: "Gold income -20% and starting gold -50.", ash: 4 },
+  };
+
   // Achievements — the only way to earn a Cosmic Brand (BC Runic Burns: "tied to secret game content or achievements").
   const ACHIEVEMENTS = {
     flawless: { name: "Untouched Totem", desc: "Win a stage without the Totem taking damage.", reward: 4 },
     regicide: { name: "Regicide", desc: "Slay the Collector King.", reward: 6 },
     tithe: { name: "The Great Tithe", desc: "Earn 3000 gold in a single battle.", reward: 5 },
     tribes: { name: "Beast and Crimson", desc: "Conquer the war with all three tribes.", reward: 6 },
+    endless10: { name: "Unbroken Levy", desc: "Reach Wave 10 in Endless Mode.", reward: 5 },
+    pact: { name: "Sworn in Blood", desc: "Win a battle with a Cross-Tribe Mercenary in your lineup.", reward: 3 },
+    wrath: { name: "Defier of the Crown", desc: "Win a stage with at least 2 Crown's Wrath mutators active.", reward: 5 },
+    forgemaster: { name: "Runesmith", desc: "Forge a Chieftain's Mark (Tier 3) or higher Runic Burn.", reward: 4 },
   };
 
   const TIPS = [
@@ -312,6 +323,6 @@
   };
 
   window.BC = Object.assign(window.BC || {}, {
-    TUNE, LORE, ACHIEVEMENTS, TRIBES, UNITS, ENEMIES, STAGES, BURN_TIERS, BURN_STATS, TIER_UP, TIER_DOWN, TIPS, INTRO, INTRO_RECAP, STORY,
+    TUNE, LORE, MUTATORS, ACHIEVEMENTS, TRIBES, UNITS, ENEMIES, STAGES, BURN_TIERS, BURN_STATS, TIER_UP, TIER_DOWN, TIPS, INTRO, INTRO_RECAP, STORY,
   });
 })();

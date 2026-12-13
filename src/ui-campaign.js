@@ -28,11 +28,63 @@
 
   BC.ASSETS_NAME = (id) => (window.BC_ASSETS.enemies[id] || {}).name || id;
 
+  function mutatorPicker(selected, onChange) {
+    const wrap = h("div", { class: "mutator-box" },
+      h("div", { class: "mutator-head" },
+        h("b", {}, "Crown's Wrath (Optional)"),
+        h("span", { class: "mutator-bonus" }, "")));
+    const bonusEl = $(".mutator-bonus", wrap);
+    const syncBonus = () => {
+      const ash = [...selected].reduce((sum, id) => sum + (BC.MUTATORS[id]?.ash || 0), 0);
+      bonusEl.textContent = selected.size
+        ? `+${ash}✦ Ash · +${selected.size} Burn tier odds`
+        : "Toggle mutators for bonus Ash & rarer Burns";
+      onChange?.();
+    };
+    const row = h("div", { class: "mutator-row" });
+    for (const [id, m] of Object.entries(BC.MUTATORS)) {
+      const btn = h("button", {
+        type: "button", class: "mutator-chip" + (selected.has(id) ? " on" : ""),
+        "aria-pressed": String(selected.has(id)),
+        "data-tip": `${m.name} (+${m.ash}✦ Ash, +1 Burn tier shift)\n${m.desc}`,
+        onclick: () => {
+          if (selected.has(id)) selected.delete(id); else selected.add(id);
+          btn.classList.toggle("on", selected.has(id));
+          btn.setAttribute("aria-pressed", String(selected.has(id)));
+          BC.sfx.click();
+          syncBonus();
+        },
+      }, h("span", {}, m.name), h("small", {}, `+${m.ash}✦`));
+      row.append(btn);
+    }
+    wrap.append(row);
+    syncBonus();
+    return wrap;
+  }
+
+  function briefLineup(tribe) {
+    const line = BC.lineup(tribe);
+    return h("div", { class: "brief-lineup" },
+      h("span", { class: "brief-lineup-label" }, "Your Warband:"),
+      h("div", { class: "brief-lineup-chips" }, line.map(name => {
+        const burn = S().burns.find(b => b.id === S().equipped[name]);
+        return h("button", {
+          type: "button", class: "foe-chip brief-unit-chip",
+          "aria-label": `${name} — inspect stats`,
+          "data-tip": unitTip(name, tribe),
+          onclick: e => { showTip({ target: e.currentTarget }, true); hideTipAfter(5000); },
+        },
+          h("img", { class: "px", alt: "", src: BC.iconURL("units:" + name, 0, 32) }),
+          burn ? h("span", { class: "burn-dot", style: `background:${BC.BURN_TIERS[burn.tier].color};color:${BC.BURN_TIERS[burn.tier].color}` }) : null);
+      })));
+  }
+
   function brief(i) {
     const tribe = S().tribe;
     const st = BC.STAGES[i];
     const box = $("#campaign .brief");
     box.innerHTML = "";
+    const selectedMutators = new Set();
     const foes = [...new Set(st.pool.concat(st.midBoss ? [st.midBoss] : []).concat(st.boss ? [st.boss] : []))];
     const firstClear = i === S().progress[tribe];
     const unlockUnit = firstClear && i + 3 < 10 ? BC.tribeUnits(tribe)[i + 3] : null;
@@ -55,10 +107,13 @@
         onclick: e => { showTip({ target: e.currentTarget }, true); hideTipAfter(5000); },
       }, h("img", { class: "px", alt: "", src: BC.iconURL("enemies:" + f, 0, 40) })))),
       spoils,
+      briefLineup(tribe),
+      mutatorPicker(selectedMutators),
       h("p", {}, `Objective: raze the enemy keep (${st.keepHp} HP) before they break your Totem.` + (st.midBoss ? ` Champion: ${st.midBossName}.` : "") + (st.boss ? " The Collector King will take the field." : "")),
       h("div", { class: "btns" },
         h("button", { class: "stone-btn", onclick: () => closeDialog(box) }, "Back"),
-        h("button", { class: "stone-btn primary", onclick: () => BC.UI.startBattle(i, false) }, "Begin"))));
+        h("button", { class: "stone-btn", onclick: () => { closeDialog(box, false); BC.UI.openWarband("campaign"); } }, "Edit Warband"),
+        h("button", { class: "stone-btn primary", onclick: () => BC.UI.startBattle(i, false, [...selectedMutators]) }, "Begin"))));
     openDialog(box, () => closeDialog(box), ".btns button:last-child");
   }
 
@@ -67,6 +122,7 @@
     const best = (S().endless && S().endless[tribe]) || 0;
     const box = $("#campaign .brief");
     box.innerHTML = "";
+    const selectedMutators = new Set();
     box.append(h("div", { class: "parchment" },
       h("h3", {}, "The Endless Levy"),
       h("p", { class: "lore" }, "The crown's bell never stops tolling. Biomes shift and enemy legions grow stronger with every wave. Razing a keep mends 25% of your Totem and advances the wave immediately."),
@@ -74,9 +130,12 @@
         h("div", {},
           h("b", {}, `Best Record with ${T.name}: ${best ? "Wave " + best : "None yet"}`),
           h("div", {}, "Spoils from Wave 2+: 1 Runic Burn per 2 waves survived + Crimson Ash for every wave past Wave 1."))),
+      briefLineup(tribe),
+      mutatorPicker(selectedMutators),
       h("div", { class: "btns" },
         h("button", { class: "stone-btn", onclick: () => closeDialog(box) }, "Back"),
-        h("button", { class: "stone-btn primary", onclick: () => BC.UI.startBattle(0, true) }, "Enter the Levy"))));
+        h("button", { class: "stone-btn", onclick: () => { closeDialog(box, false); BC.UI.openWarband("campaign"); } }, "Edit Warband"),
+        h("button", { class: "stone-btn primary", onclick: () => BC.UI.startBattle(0, true, [...selectedMutators]) }, "Enter the Levy"))));
     openDialog(box, () => closeDialog(box), ".btns button:last-child");
   }
 
@@ -120,7 +179,8 @@
       if (e.onHit === "steal") traits.push("Pilfers Gold");
       if (e.onCast === "heresy") traits.push("Heresy Burn");
       if (e.onCast === "aegis") traits.push("Aegis Shield");
-      if (e.boss) traits.push("Boss (2x Keep DMG)");
+      if (e.onCast === "royal_tithe") traits.push("Royal Tithe");
+      if (e.boss) traits.push("Boss (2x Keep DMG, Stun Resist, Royal Guard)");
       grid.append(h("div", { class: "ledger-card", "data-tip": e.lore },
         h("img", { class: "px", alt: "", src: BC.iconURL("enemies:" + id, 0, 48) }),
         h("div", {},

@@ -36,11 +36,12 @@
     "Warden of the Wild": ["assets/voice/warden_of_the_wild-into-the-cage.mp3", "assets/voice/warden_of_the_wild-kept-the-keys.mp3"],
   };
   const lastVoiceIdx = new Map();
+  const voiceCache = new Map();
   let activeVoice = null, lastVoiceAt = 0;
   function stopVoice() {
     if (!activeVoice) return;
-    activeVoice.pause();
-    activeVoice.currentTime = 0;
+    activeVoice.element.pause();
+    try { activeVoice.element.currentTime = 0; } catch {}
     activeVoice = null;
   }
   const CROSSFADE = 1.4, MIX_FADE = 0.18;
@@ -91,6 +92,10 @@
       track.element.volume = Math.min(1, level(buses.master) * level(buses.music) * level(track.gain));
       if (!track.element.paused) active = true;
     }
+    if (activeVoice && !activeVoice.element.paused) {
+      activeVoice.element.volume = Math.min(1, level(buses.master) * level(buses.voices));
+      active = true;
+    }
     if (!active && directTimer !== null) { clearInterval(directTimer); directTimer = null; }
   }
 
@@ -100,6 +105,7 @@
     fade(buses.master, audible() ? s.masterVolume : 0, seconds);
     fade(buses.music, s.musicVolume * duck, seconds);
     fade(buses.effects, s.effectsVolume, seconds);
+    fade(buses.voices, (s.voicesVolume ?? s.effectsVolume) * (paused ? 0.3 : 1), seconds);
     fade(buses.ambient, s.ambience ? s.ambienceVolume * duck : 0, seconds);
   }
 
@@ -109,7 +115,7 @@
       try {
         ctx = new (window.AudioContext || window.webkitAudioContext)();
         buses = {};
-        for (const name of ["master", "music", "effects", "ambient"]) {
+        for (const name of ["master", "music", "effects", "voices", "ambient"]) {
           buses[name] = ctx.createGain();
           buses[name].gain.value = 0;
         }
@@ -130,8 +136,13 @@
         else buses.master.connect(ctx.destination);
         buses.music.connect(buses.master);
         buses.ambient.connect(buses.master);
-        if (fxLimiter) buses.effects.connect(fxLimiter).connect(buses.master);
-        else buses.effects.connect(buses.master);
+        if (fxLimiter) {
+          buses.effects.connect(fxLimiter).connect(buses.master);
+          buses.voices.connect(fxLimiter);
+        } else {
+          buses.effects.connect(buses.master);
+          buses.voices.connect(buses.master);
+        }
         // Reconcile after an OS interruption or a browser-initiated suspension.
         ctx.addEventListener("statechange", () => { if (ctx.state === "running") sync(); });
         mix();
@@ -218,8 +229,9 @@
     mix(hidden() ? 0 : MIX_FADE);
     syncMusic();
     if (!audible() || !settings().narration) BC.cancelNarration();
-    if (!audible() || settings().effectsVolume <= 0) stopVoice();
-    else if (activeVoice) activeVoice.volume = Math.min(1, settings().masterVolume * settings().effectsVolume);
+    const voiceVol = settings().voicesVolume ?? settings().effectsVolume;
+    if (!audible() || voiceVol <= 0) stopVoice();
+    else if (activeVoice && directMedia) activeVoice.element.volume = Math.min(1, settings().masterVolume * voiceVol);
     const ambKey = !audible() ? null
       : scene === "loading" ? "loading"
       : scene === "intro" ? "intro"
@@ -273,21 +285,39 @@
     playUnitVoice(name) {
       const clips = UNIT_VOICES[name];
       const s = settings();
-      if (!clips || !audible() || s.effectsVolume <= 0) return;
+      const voiceVol = s.voicesVolume ?? s.effectsVolume;
+      if (!clips || !audible() || voiceVol <= 0) return;
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-      if (activeVoice && !activeVoice.paused && now - lastVoiceAt < 900) return;
+      if (activeVoice && !activeVoice.element.paused && now - lastVoiceAt < 900) return;
       const prev = lastVoiceIdx.get(name);
       const idx = prev === undefined ? Math.floor(Math.random() * clips.length) : (prev + 1) % clips.length;
       lastVoiceIdx.set(name, idx);
+      const src = clips[idx];
+      let entry = voiceCache.get(src);
+      if (entry?.failed) return;
       stopVoice();
-      const el = new Audio(clips[idx]);
-      el.volume = Math.min(1, s.masterVolume * s.effectsVolume);
-      activeVoice = el;
+      const a = context();
+      if (!entry) {
+        const element = new Audio(src);
+        element.preload = "auto";
+        entry = { element, routed: false, failed: false };
+        if (!directMedia && a && buses?.voices) {
+          try {
+            a.createMediaElementSource(element).connect(buses.voices);
+            entry.routed = true;
+          } catch {}
+        }
+        element.addEventListener("ended", () => { if (activeVoice === entry) activeVoice = null; });
+        element.addEventListener("error", () => { entry.failed = true; if (activeVoice === entry) activeVoice = null; });
+        voiceCache.set(src, entry);
+      }
+      if (!entry.routed) entry.element.volume = Math.min(1, s.masterVolume * voiceVol);
+      else entry.element.volume = 1;
+      try { entry.element.currentTime = 0; } catch {}
+      activeVoice = entry;
       lastVoiceAt = now;
-      const clearVoice = () => { if (activeVoice === el) activeVoice = null; };
-      el.addEventListener("ended", clearVoice);
-      el.addEventListener("error", clearVoice);
-      el.play().catch(clearVoice);
+      if (directMedia) directTimer ??= setInterval(directMix, 40);
+      entry.element.play().catch(() => { if (activeVoice === entry) activeVoice = null; });
     },
   };
 })();

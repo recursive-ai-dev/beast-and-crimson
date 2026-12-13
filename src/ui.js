@@ -218,12 +218,20 @@
     tt.style.top = "0px";
     tt.classList.remove("hidden");
     const r = el.getBoundingClientRect();
-    // Cast details must sit above the whole command area, including portraits
-    // and the Totem on portrait phones, rather than covering another action.
-    const commandTop = el.closest(".unit-slot, .spell-btn")
-      ? Math.min(...[...document.querySelectorAll("#battle .unit-buttons, #battle .spell-btn, #battle .objective")].map(control => control.getBoundingClientRect().top))
-      : r.top;
-    tt.style.left = Math.max(8, Math.min(innerWidth - tt.offsetWidth - 8, r.left)) + "px";
+    const tipLeft = Math.max(8, Math.min(innerWidth - tt.offsetWidth - 8, r.left));
+    // Cast details must sit above the command controls the tooltip actually
+    // overlaps horizontally, rather than covering another action. Controls
+    // elsewhere on the row (e.g. the tactics dock beside a portrait tooltip)
+    // must not lift the tooltip into the top HUD.
+    let commandTop = r.top;
+    if (el.closest(".unit-slot, .spell-btn, .tactics-dock")) {
+      const tops = [...document.querySelectorAll("#battle .unit-buttons, #battle .spell-btn, #battle .tactics-dock, #battle .objective")]
+        .map(control => control.getBoundingClientRect())
+        .filter(cr => cr.width > 0 && cr.height > 0 && cr.right > tipLeft && cr.left < tipLeft + tt.offsetWidth)
+        .map(cr => cr.top);
+      if (tops.length) commandTop = Math.min(...tops);
+    }
+    tt.style.left = tipLeft + "px";
     tt.style.top = Math.max(8, Math.min(innerHeight - tt.offsetHeight - 8, commandTop > tt.offsetHeight + 10 ? commandTop - tt.offsetHeight - 6 : r.bottom + 6)) + "px";
   };
   const hideTipAfter = (ms) => { clearTimeout(tipHideTimer); tipHideTimer = setTimeout(hideTip, ms); };

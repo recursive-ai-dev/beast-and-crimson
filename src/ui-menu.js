@@ -23,7 +23,7 @@
           const fresh = S().tribe !== id;
           (BC.sfx.select || BC.sfx.chime)();
           S().tribe = id; BC.persist(); select(id);
-          if (fresh) BC.narrate(t.name + ". " + t.threat);
+          if (fresh) BC.narrate(t.name + ". " + t.threat, "tribe:" + id);
         },
         ondblclick: () => show("campaign", true),
         onpointermove: (e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty("--tilt", ((e.clientX - r.left) / r.width - 0.5) * 14 + "deg"); } },

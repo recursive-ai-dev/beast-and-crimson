@@ -37,20 +37,38 @@
     const cv = $("#warband .wb-display canvas"), g = cv.getContext("2d");
     g.imageSmoothingEnabled = false;
     let raf, t0 = performance.now();
+    let attackPreviewAt = 0;
+    let pendingReroll = null;
+    let forgeBanner = "";
+    const previewAttackAndVoice = () => {
+      attackPreviewAt = performance.now();
+      BC.sfx.cast?.();
+      BC.audio?.playUnitVoice?.(wbSel);
+    };
+    cv.onclick = previewAttackAndVoice;
+    const voiceBtn = $("#warband .voice-btn");
+    if (voiceBtn) voiceBtn.onclick = previewAttackAndVoice;
     const anim = (now) => {
       const t = BC.reducedMotion ? 0 : (now - t0) / 1000;
       g.clearRect(0, 0, 96, 96);
       const propKey = (S().settings.scene || 0) === 0 ? "props:campfire" : "props:lantern";
       BC.drawFrame(g, propKey, Math.floor(t * 6) % 4, 2, 58, 1);
       BC.drawFrame(g, propKey, Math.floor(t * 6 + 2) % 4, 62, 58, 1);
-      const cyc = t % 4;
-      const f = cyc < 3 ? Math.floor(t * 4) % 4 : 4 + Math.min(4, Math.floor((cyc - 3) * 6));
+      const previewElapsed = attackPreviewAt ? (now - attackPreviewAt) / 1000 : 99;
+      let f;
+      if (previewElapsed >= 0 && previewElapsed < 0.85) {
+        f = 4 + Math.min(4, Math.floor(previewElapsed * 6));
+      } else {
+        const cyc = t % 4;
+        f = cyc < 3 ? Math.floor(t * 4) % 4 : 4 + Math.min(4, Math.floor((cyc - 3) * 6));
+      }
       BC.drawFrame(g, "units:" + wbSel, f, 0, 0, 3);
       raf = requestAnimationFrame(anim);
     };
     raf = requestAnimationFrame(anim);
 
     const render = () => {
+      if (pendingReroll && !S().burns.some(b => b.id === pendingReroll.id)) pendingReroll = null;
       const focused = document.activeElement;
       const focusName = focused?.dataset.name;
       const focusClass = focused?.matches(".slot-move-prev") ? ".slot-move-prev"
@@ -193,11 +211,19 @@
           const aTxt = fmt(a), bTxt = fmt(b);
           const diffTxt = aTxt === bTxt && Math.abs(b - a) >= 0.05 ? `${a.toFixed(1)} → ${b.toFixed(1)}` : `${aTxt} → ${bTxt}`;
           deltas.push(h("span", { class: better ? "up" : "down" }, `${label} ${diffTxt}`));
+          if (k === "cost") {
+            const cdA = 1.5 + a / 45, cdB = 1.5 + b / 45;
+            if (Math.abs(cdB - cdA) >= 0.05) {
+              deltas.push(h("span", { class: cdB < cdA ? "up" : "down" }, `Deploy CD ${cdA.toFixed(1)}s → ${cdB.toFixed(1)}s`));
+            }
+          }
         }
         const wasted = BC.burnWastedStats(wbSel, previewBurn);
+        const freeDebuff = BC.burnFreeDebuff(wbSel, previewBurn);
         previewEl.replaceChildren(
           h("strong", {}, `Preview on ${wbSel}:`),
           ...(deltas.length ? deltas : [h("span", {}, "No stat change")]),
+          ...(freeDebuff ? [h("span", { class: "burn-free" }, `✦ Free debuff (${freeDebuff})`)] : []),
           ...(wasted.length ? [h("span", { class: "burn-wasted" }, `⚠ Unused: ${wasted.join(", ")}`)] : []));
         previewEl.classList.remove("hidden");
       };
@@ -226,8 +252,8 @@
           class: "stone-btn lineup-action", disabled: !canAdd || (inLine && line.length === 1), onclick: () => {
             const l = BC.lineup(tribe);
             if (l.includes(wbSel)) { if (l.length > 1) l.splice(l.indexOf(wbSel), 1); }
-            else if (isMerc && curMerc) { l.splice(l.indexOf(curMerc), 1, wbSel); }
-            else BC.addToLineup(tribe, wbSel);
+            else if (isMerc && curMerc) { l.splice(l.indexOf(curMerc), 1, wbSel); previewAttackAndVoice(); }
+            else if (BC.addToLineup(tribe, wbSel)) { previewAttackAndVoice(); }
             S().newUnits = S().newUnits.filter(n => n !== wbSel);
             BC.persist(); render();
           },
@@ -242,18 +268,58 @@
       if (lineupHelp) info.append(lineupHelp);
       if (burnHelp) info.append(burnHelp);
 
+      // Saved Warband Presets (lineup + equipped burns)
+      const presets = S().presets?.[tribe] || [null, null, null];
+      const roman = ["I", "II", "III"];
+      info.append(h("div", { class: "preset-bar", role: "group", "aria-label": "Warband presets" },
+        h("span", { class: "preset-title" }, "Presets"),
+        ...[0, 1, 2].map(idx => {
+          const p = presets[idx];
+          const tip = p ? `Preset ${roman[idx]}: ${p.lineup.join(", ")}` : `Preset ${roman[idx]} (empty) — save your current lineup & equipped burns`;
+          return h("div", { class: "preset-slot" },
+            h("button", {
+              type: "button", class: "burn-act preset-load", disabled: !p,
+              "data-tip": tip, "aria-label": p ? `Load Preset ${roman[idx]}: ${p.lineup.join(", ")}` : `Preset ${roman[idx]} is empty`,
+              onclick: () => { if (BC.loadPreset(tribe, idx)) { BC.sfx.chime(); render(); } },
+            }, roman[idx]),
+            h("button", {
+              type: "button", class: "burn-act preset-save",
+              "data-tip": `Save current lineup & burns into Preset ${roman[idx]}`,
+              "aria-label": `Save current lineup to Preset ${roman[idx]}`,
+              onclick: () => { if (BC.savePreset(tribe, idx)) { BC.sfx.click(); render(); } },
+            }, "Save"));
+        })));
+
       const owner = (id) => Object.keys(S().equipped).find(k => S().equipped[k] === id);
       const burnFilter = S().settings.burnFilter || "all";
       const burnSort = S().settings.burnSort || "tier";
       const forgeTiers = [0, 1, 2, 3, 4].filter(t => BC.fuseCandidates(t).length === 3);
       const eqSet = new Set(Object.values(S().equipped));
       const lockSet = new Set(S().lockedBurns || []);
+      const filtered = S().burns.filter(b => {
+        if (burnFilter === "unbound") return !owner(b.id);
+        if (burnFilter.startsWith("tier:")) return b.tier === +burnFilter.slice(5);
+        if (burnFilter !== "all") return b.buff === burnFilter;
+        return true;
+      }).sort((a, b) => {
+        if (burnSort === "quality") return (b.tier - a.tier) || (BC.burnQuality(b) - BC.burnQuality(a)) || (a.id - b.id);
+        if (burnSort === "buff") return a.buff.localeCompare(b.buff) || (b.tier - a.tier) || (BC.burnQuality(b) - BC.burnQuality(a));
+        return (b.tier - a.tier) || (BC.burnQuality(b) - BC.burnQuality(a));
+      });
+      const bulkTargets = burnFilter.startsWith("tier:")
+        ? filtered.filter(b => b.tier <= 4 && !eqSet.has(b.id) && !lockSet.has(b.id))
+        : filtered.filter(b => b.tier <= 2 && !eqSet.has(b.id) && !lockSet.has(b.id));
+      const bulkAsh = bulkTargets.reduce((sum, b) => sum + (b.tier + 1) * 2, 0);
+      const bulkLabel = burnFilter.startsWith("tier:")
+        ? BC.BURN_TIERS[+burnFilter.slice(5)].name.split(" ")[0]
+        : "Tier 0–2";
       const bulkSealCount = S().burns.filter(b => b.tier === 0 && !eqSet.has(b.id) && !lockSet.has(b.id)).length;
 
       info.append(
         h("div", { class: "burn-head" },
           h("h4", {}, "Runic Burns"),
           h("span", { class: "ash-badge", "data-tip": "Crimson Ash — Salvage unwanted burns to reroll stats on others" }, `✦ Crimson Ash: ${S().ash || 0}`)),
+        forgeBanner ? h("p", { class: "lineup-help", role: "status" }, forgeBanner) : null,
         previewEl,
         h("div", { class: "burn-tools" },
           h("select", {
@@ -280,51 +346,60 @@
               const names = cands.map(c => { const tx = BC.burnText(c); return `${BC.BURN_TIERS[t].name} (${tx.up}, ${tx.down})`; }).join("; ");
               if (!(await confirmBox(`Forge 3 unbound ${BC.BURN_TIERS[t].name}s into one ${BC.BURN_TIERS[t + 1].name}? Consumes: ${names}.`))) return;
               const forged = BC.fuseBurns(t);
-              if (forged) { BC.sfx.chime(); render(); }
+              if (forged) {
+                forgeBanner = forged.honourBurn
+                  ? `✦ Honour unlocked: Runesmith! Earned a bonus ${BC.BURN_TIERS[forged.honourBurn.tier].name}.`
+                  : "";
+                (forged.honourBurn ? (BC.sfx.ach || BC.sfx.chime) : BC.sfx.chime)();
+                render();
+              }
             },
           }, `Forge 3× ${BC.BURN_TIERS[t].name.split(" ")[0]} → ${BC.BURN_TIERS[t + 1].name.split(" ")[0]}`)),
-          bulkSealCount >= 2 ? h("button", {
+          bulkSealCount >= 2 && !burnFilter.startsWith("tier:") ? h("button", {
             "data-tip": `Salvage all ${bulkSealCount} unbound, unlocked Initiate's Seals for +${bulkSealCount * 2} Crimson Ash.`,
             onclick: async () => {
               if (!(await confirmBox(`Salvage ${bulkSealCount} unbound, unlocked Initiate's Seals into +${bulkSealCount * 2} Crimson Ash?`))) return;
               const res = BC.salvageUnboundByTier(0);
               if (res.count) { BC.sfx.click(); render(); }
             },
-          }, `Salvage ${bulkSealCount}× Seal (+${bulkSealCount * 2}✦)`) : null));
+          }, `Salvage ${bulkSealCount}× Seal (+${bulkSealCount * 2}✦)`) : null,
+          bulkTargets.length >= 2 && (burnFilter.startsWith("tier:") || bulkTargets.length > bulkSealCount) ? h("button", {
+            "data-tip": `Salvage ${bulkTargets.length} unbound, unlocked ${bulkLabel} burns in this view for +${bulkAsh} Crimson Ash.`,
+            onclick: async () => {
+              if (!(await confirmBox(`Salvage ${bulkTargets.length} unbound, unlocked ${bulkLabel} burns into +${bulkAsh} Crimson Ash?`))) return;
+              const res = BC.salvageBurnsByIds(bulkTargets.map(b => b.id));
+              if (res.count) { BC.sfx.click(); render(); }
+            },
+          }, `Salvage ${bulkTargets.length}× ${bulkLabel} (+${bulkAsh}✦)`) : null));
 
       if (!S().burns.length) info.append(h("p", {}, "No Runic Burns yet. Victories carve them."));
       else if (!S().equipped[wbSel] && S().burns.some(b => !owner(b.id))) {
         info.append(h("p", { class: "inventory-note" }, `${wbSel} has no Runic Burn equipped — click Equip on any burn below.`));
       }
-      const filtered = S().burns.filter(b => {
-        if (burnFilter === "unbound") return !owner(b.id);
-        if (burnFilter.startsWith("tier:")) return b.tier === +burnFilter.slice(5);
-        if (burnFilter !== "all") return b.buff === burnFilter;
-        return true;
-      }).sort((a, b) => {
-        if (burnSort === "quality") return (b.tier - a.tier) || (BC.burnQuality(b) - BC.burnQuality(a)) || (a.id - b.id);
-        if (burnSort === "buff") return a.buff.localeCompare(b.buff) || (b.tier - a.tier) || (BC.burnQuality(b) - BC.burnQuality(a));
-        return (b.tier - a.tier) || (BC.burnQuality(b) - BC.burnQuality(a));
-      });
       if (S().burns.length && !filtered.length) info.append(h("p", { class: "inventory-note" }, "No burns match this filter. Choose All Burns to see your collection."));
 
       filtered.forEach(b => {
         const tier = BC.BURN_TIERS[b.tier], txt = BC.burnText(b), own = owner(b.id);
         const locked = BC.isBurnLocked(b.id);
         const wasted = BC.burnWastedStats(wbSel, b);
+        const freeDebuff = BC.burnFreeDebuff(wbSel, b);
         const rerollCost = (b.tier + 1) * 3;
+        const lockRollCost = (b.tier + 1) * 5;
         const salvageGain = (b.tier + 1) * 2;
         const salvagePrompt = own
           ? `Equipped on ${own}! Salvage ${tier.name} into +${salvageGain} Crimson Ash?`
           : locked
             ? `This ${tier.name} is locked! Salvage into +${salvageGain} Crimson Ash anyway?`
             : `Salvage ${tier.name} into +${salvageGain} Crimson Ash?`;
+        const offer = pendingReroll && pendingReroll.id === b.id ? pendingReroll.offer : null;
+        const offerTxt = offer ? BC.burnText(offer) : null;
         const el = h("div", { class: "burn" + (own === wbSel ? " equipped" : "") + (locked ? " locked" : "") + (warbandFocusBurn === b.id ? " focus-burn" : ""), "data-burn": b.id, "data-tip": tier.lore },
           h("div", { class: "glyph", style: `--tier:${tier.color}` }, h("img", { src: BC.iconURL("artifacts:" + tribe, b.tier, 32), alt: "" })),
           h("div", {},
             h("div", { class: "t", style: `color:${tier.color}` }, tier.name),
             h("div", { class: "u" }, txt.up),
             h("div", { class: "d" }, txt.down),
+            freeDebuff ? h("div", { class: "burn-free" }, `✦ Free debuff on ${wbSel}`) : null,
             wasted.length ? h("div", { class: "burn-wasted" }, `⚠ Unused by ${wbSel}: ${wasted.join(", ")}`) : null),
           h("div", { class: "owner" }, own ? (own === wbSel ? "Equipped" : "on " + own) : "Unbound"),
           h("div", { class: "burn-btns" },
@@ -337,19 +412,48 @@
               onclick: (e) => { e.stopPropagation(); BC.toggleBurnLock(b.id); BC.sfx.click(); render(); },
             }, locked ? "Locked" : "Lock"),
             h("button", {
-              class: "burn-act", disabled: (S().ash || 0) < rerollCost, "aria-label": `Reroll ${tier.name} for ${rerollCost} Crimson Ash`,
-              "data-tip": `Reroll stats (${rerollCost} Crimson Ash)`,
-              onclick: (e) => { e.stopPropagation(); if (BC.rerollBurn(b.id)) { BC.sfx.chime(); render(); } },
+              class: "burn-act burn-reroll", disabled: !!offer || (S().ash || 0) < rerollCost, "aria-label": `Reroll ${tier.name} for ${rerollCost} Crimson Ash (keep or accept)`,
+              "data-tip": `Reroll both stats (${rerollCost}✦ Ash) — preview and choose Keep or Accept`,
+              onclick: (e) => {
+                e.stopPropagation();
+                const res = BC.rollBurnOffer(b.id, Math.random, false);
+                if (res) { pendingReroll = { id: b.id, offer: res }; BC.sfx.chime(); render(); }
+              },
             }, `↻${rerollCost}`),
+            h("button", {
+              class: "burn-act burn-lockroll", disabled: !!offer || (S().ash || 0) < lockRollCost, "aria-label": `Lock-buff reroll ${tier.name} for ${lockRollCost} Crimson Ash`,
+              "data-tip": `Keep ${BC.BURN_STATS[b.buff].label} buff and reroll value + debuff (${lockRollCost}✦ Ash)`,
+              onclick: (e) => {
+                e.stopPropagation();
+                const res = BC.rollBurnOffer(b.id, Math.random, true);
+                if (res) { pendingReroll = { id: b.id, offer: res }; BC.sfx.chime(); render(); }
+              },
+            }, `✦↻${lockRollCost}`),
             h("button", {
               class: "burn-act", "aria-label": `Salvage ${tier.name} for ${salvageGain} Crimson Ash`,
               "data-tip": `Salvage into +${salvageGain} Crimson Ash`,
               onclick: async (e) => {
                 e.stopPropagation();
                 if (!(await confirmBox(salvagePrompt))) return;
+                if (pendingReroll?.id === b.id) pendingReroll = null;
                 BC.salvageBurn(b.id); BC.sfx.click(); render();
               },
-            }, `+${salvageGain}✦`)));
+            }, `+${salvageGain}✦`)),
+          offer ? h("div", { class: "reroll-offer", role: "region", "aria-label": "Reroll comparison" },
+            h("span", { class: "offer-head" }, (offer.lockBuff ? "Locked-Buff Roll:" : "New Roll:") + (offer.cost ? ` (-${offer.cost} Ash spent)` : "")),
+            h("span", { class: "u" }, offerTxt.up),
+            h("span", { class: "d" }, offerTxt.down),
+            h("div", { class: "offer-btns" },
+              h("button", {
+                type: "button", class: "burn-act burn-equip",
+                onpointerenter: () => renderStats(offer),
+                onfocus: () => renderStats(offer),
+                onclick: (e) => { e.stopPropagation(); BC.applyBurnOffer(b.id, offer); pendingReroll = null; BC.sfx.chime(); render(); },
+              }, "Accept New"),
+              h("button", {
+                type: "button", class: "burn-act",
+                onclick: (e) => { e.stopPropagation(); pendingReroll = null; BC.sfx.click(); render(); },
+              }, "Keep Old"))) : null);
         let previewBurnId = null;
         el.onpointerenter = () => { if (own !== wbSel) renderStats(b); };
         el.onpointerleave = () => { previewBurnId = null; renderStats(null); };

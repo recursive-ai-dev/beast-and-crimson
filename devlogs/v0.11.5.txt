@@ -1,0 +1,40 @@
+Beast and Crimson - v0.11.5 Devlog
+
+Date: 2026-12-13
+
+---
+
+In-Battle Tactics
+
+- Upgrade your Totem mid-battle (T), up to level 4: +3 gold/s income, +25% Totem bolt damage, and +10% max Totem health per level.
+- Toggle Rally / Advance stance (G): hold your vanguard at a rally line before enemy surges, then charge as one.
+- Toggle auto-cast live on the HUD (C or click the casting badge), cycle battle speed through 1x / 2x / 3x (X), and see live gold income (+N/s) on the gold slab. Music stays at normal speed at 3x.
+
+Bosses & Battle Clarity
+
+- The Collector King now casts Royal Tithe (area damage plus a 15 gold levy), summons 2 Royal Guard knights at 50% HP, and resists stun (reduced duration with a 6s immunity window). Champions resist stun too (4s immunity).
+- The Drowned Warden casts Undertow (damage + slow) and the Foundry Colossus casts Tremor (damage + knockback).
+- Keep Ballista gains a 1.2s targeting telegraph; both champions and the King get health banners, and units gain subtle faction ground ticks, hover highlights, and pointer cursors.
+- Endless keep HP now scales polynomially instead of exponentially, keeping late waves achievable; campaign victories with mutators award bonus Ash.
+- The results screen adds a per-unit Warband Performance breakdown (damage, aid, kills) with an MVP badge.
+
+Crown's Wrath, Honours & Forging
+
+- Optional challenge mutators in every briefing: Iron Levy (+25% enemy HP, +20% DMG), Commander's Oath (manual casting only), and Crown's Tithe (-20% income, -50 starting gold), each granting bonus Crimson Ash and better Burn tier odds.
+- Four new Honours join the original four (8 total): Unbroken Levy (Wave 10 Endless), Sworn in Blood (win with a mercenary), Defier of the Crown (win with 2+ mutators), and Runesmith (forge Tier 3+), awarding Legendary Relics, Elder's Runes, and a Chieftain's Mark.
+- Keep-or-Take rerolls preview the new roll before committing, and Lock-Buff rerolls keep the buff stat while rerolling value and debuff. Bulk salvage now works by tier/stat filter, burn previews show deployment-cooldown shifts and free (zero-penalty) debuffs, and campaign briefings show your lineup with an Edit Warband shortcut.
+- Save up to 3 Warband Presets per tribe (lineup + equipped burns) in the Warband screen.
+
+Audio, Desktop & Offline
+
+- Dedicated Unit voices volume slider (default 85%), lazy-cached voice clips routed through a peak-limited bus, and optional pre-recorded narration MP3 clips (BC.NARRATION_CLIPS) with automatic speech-synthesis fallback.
+- Warband pedestals preview the attack animation and battle cry on click (Voice button), and adding a warrior to the lineup plays the same preview.
+- Electron builds persist window bounds and fullscreen/maximized state; Settings gains an Enter fullscreen (F11) toggle.
+- The service worker serves pages network-first and pre-caches paintings, sprites, and soundtracks in the background (cache beast-and-crimson-v0.11.5), so hosted builds update immediately and still reopen offline.
+
+Release polish
+
+- Fixed battle tooltips lifting into the top HUD on small landscape screens, tactics-dock key badges overlapping their labels, and the portrait objective covering the stance button.
+- Verified with the full unit, simulation (3 runs), balance, and browser/audio/clarity suites.
+
+Available on itch.io (Web HTML5 + Linux AppImage) and GitHub Releases (.AppImage, .deb, .rpm).

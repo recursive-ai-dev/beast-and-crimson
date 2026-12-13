@@ -304,7 +304,7 @@
       const beat = tl.beat();
       // The narrator starts with the first letters; if still speaking as the beat closes, let the picture ease to a near stop.
       let rate = 1;
-      if (beat && !spoken && tl.time - beat.at >= TYPE_DELAY) { spoken = true; if (beat.voice) BC.narrate(beat.voice); }
+      if (beat && !spoken && tl.time - beat.at >= TYPE_DELAY) { spoken = true; if (beat.voice) BC.narrate(beat.voice, "intro:" + beatsList.indexOf(beat)); }
       if (beat && BC.narrating() && tl.time >= beat.at + beat.dur - 0.5 && held < OVERRUN) { held += dt; rate = 0.3; }
       tl.update(dt * rate);
       if (finished) return;

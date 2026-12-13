@@ -64,6 +64,11 @@
   </content_rating>
 
   <releases>
+    <release version="0.11.5" date="2026-12-13">
+      <description>
+        <p>Added in-battle Totem upgrades (T) and Rally/Advance stance (G), a live HUD auto-cast toggle (C) and 3x battle speed, optional Crown's Wrath mutators for bonus Ash and rarer Burns, four new Honours (including Runesmith forging), three saved Warband Presets per tribe, Keep-or-Take and Lock-Buff Runic Burn rerolls, bulk salvage by filter, and a per-unit Warband Performance breakdown with MVP on the results screen. The Collector King gains Royal Tithe, a 50% HP Royal Guard, and stun resistance; champions cast Undertow/Tremor and the Keep Ballista telegraphs its target. Also added a dedicated Unit voices volume, cached voice clips, optional narration MP3 clips, Electron window-state persistence, an F11 fullscreen toggle, and offline service-worker warming with network-first page updates.</p>
+      </description>
+    </release>
     <release version="0.11.4" date="2026-12-01">
       <description>
         <p>Replaced canvas.toDataURL() UI icon slicing with a pure-JS PNG frame extractor so browser canvas fingerprinting protections (such as Firefox resistFingerprinting) no longer scramble mission, reward, Warband, and HUD icons; fixed campaign enemy preview integer scaling and result screen chest clearance, staggered reward pop-in, and fading loot particles.</p>

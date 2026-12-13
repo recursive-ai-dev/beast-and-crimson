@@ -189,7 +189,7 @@
     <div class="lineup-strip" role="group" aria-label="Your battle lineup"></div>
     <div class="wb-body">
       <div class="wb-list"></div>
-      <div class="wb-display"><div class="scene-back"></div><div class="pedestal"></div><canvas width="96" height="96"></canvas><div class="wb-name"></div><button class="stone-btn scene-btn" data-tip="Cycle the display backdrop behind your warrior">&#x16DF; Scene</button></div>
+      <div class="wb-display"><div class="scene-back"></div><div class="pedestal"></div><canvas width="96" height="96" title="Click to preview attack &amp; battle cry"></canvas><div class="wb-name"></div><div class="wb-display-btns"><button class="stone-btn voice-btn" type="button" data-tip="Hear this warrior's battle cry and preview their attack">&#x266B; Voice</button><button class="stone-btn scene-btn" type="button" data-tip="Cycle the display backdrop behind your warrior">&#x16DF; Scene</button></div></div>
       <div class="wb-info"></div>
     </div>
   </section>
@@ -204,11 +204,11 @@
       </div>
       <div class="hud-mid"><div class="keep-bar" role="group" data-tip="Enemy Keep — raze it to win the stage"><div class="keep-fill"></div><span class="keep-name"></span></div></div>
       <div class="hud-right">
-        <button class="stone-btn speed-btn" data-tip="Toggle battle speed (1x / 2x) · Press X" aria-label="Battle speed: 1x. Press X to change.">1x</button>
-        <div class="gold-slab" data-tip="Gold — earned over time and from slain foes. Spend it to deploy warriors."><span class="coin"></span><span class="gold-val">0</span><span class="chest"></span></div>
+        <button class="stone-btn speed-btn" data-tip="Toggle battle speed (1x / 2x / 3x) · Press X" aria-label="Battle speed: 1x. Press X to change.">1x</button>
+        <div class="gold-slab" data-tip="Gold — earned over time and from slain foes. Spend it to deploy warriors."><span class="coin"></span><span class="gold-val">0</span><span class="gold-rate"></span><span class="chest"></span></div>
         <button class="gear" data-tip="Pause battle &amp; audio options · Press Esc" aria-label="Pause battle"><svg class="vine" aria-hidden="true"><use href="#vine-gear"/></svg></button>
       </div>
-      <div class="battle-status"><span class="battle-time" data-tip="Elapsed battle time">0:00</span><span class="cast-mode" data-tip="Ability casting mode — toggle Auto-cast in Pause or Settings"></span></div>
+      <div class="battle-status"><span class="battle-time" data-tip="Elapsed battle time">0:00</span><button class="cast-mode" type="button" data-tip="Toggle Auto-cast abilities · Press C"></button></div>
       <button class="spell-btn"><img class="px" alt=""><span class="cool"></span><span class="key">R</span><span class="spell-state"></span></button>
       <div class="unit-buttons"></div>
       <aside class="battle-guide hidden" aria-label="Battle tutorial"><div class="guide-copy" aria-live="polite"></div><button class="guide-skip">Skip tutorial</button></aside>
@@ -216,6 +216,10 @@
         <button class="battle-hazard hidden" type="button"></button>
         <div class="surge-warning hidden" role="status"></div>
         <div class="arrival-warning hidden" role="status"></div>
+      </div>
+      <div class="tactics-dock">
+        <button class="stone-btn upgrade-btn" type="button"><span class="key">T</span><span class="tac-label">Totem</span><span class="tac-state"></span></button>
+        <button class="stone-btn stance-btn" type="button"><span class="key">G</span><span class="tac-label">Advance</span><span class="tac-state">Charge</span></button>
       </div>
       <div class="objective parchment"></div>
       <div class="toast" role="status"></div>
@@ -229,7 +233,7 @@
         <fieldset class="audio-controls" data-audio-settings="pause"></fieldset>
         <label class="toggle"><input type="checkbox" class="autocast"> Auto-cast abilities</label>
         <p class="tutorial-auto-note hidden">Manual casting is on for the tutorial. Your auto-cast setting resumes when it ends.</p>
-        <p class="pause-keys">1–5 Deploy · Q/W/E/A/S (or F) Cast<br>R Totem spell · X Speed · Esc Resume</p>
+        <p class="pause-keys">1–5 Deploy · Q/W/E/A/S (or F) Cast<br>R Totem spell · T Upgrade · G Rally<br>C Auto-cast · X Speed · Esc Resume</p>
       </div>
     </div>
   </section>
@@ -241,6 +245,7 @@
     <h2 class="result-title"></h2>
     <p class="result-subtitle"></p>
     <div class="tablets"></div>
+    <div class="unit-breakdown"></div>
     <div class="rewards"></div>
     <div class="warband-nudge"></div>
     <div class="result-buttons">
@@ -260,13 +265,14 @@
       <label class="toggle"><input type="checkbox" class="opt-narration"> Tribe narration</label>
       <label class="toggle"><input type="checkbox" class="opt-ambience"> Ambient sound</label>
       <label class="setting-row">Motion <select class="opt-motion"><option value="system">Follow device</option><option value="reduced">Reduced</option><option value="full">Full</option></select></label>
-      <details class="controls-help"><summary>How to play &amp; controls</summary><p>Spend gold to deploy warriors. They advance and fight on their own. Cast their abilities when ready, and raze the keep before your Totem falls.</p><dl><dt>1–5</dt><dd>Deploy a warrior</dd><dt>Q / W / E / A / S</dt><dd>Cast a slot's ability</dd><dt>F</dt><dd>Cast any ready ability</dd><dt>R</dt><dd>Call your Totem spell</dd><dt>X</dt><dd>Switch 1× / 2× speed</dd><dt>Space / Esc</dt><dd>Pause or resume</dd><dt>Tab</dt><dd>Move between controls</dd></dl><p>On touch screens, use the portraits, Cast buttons, and Totem button. Auto-cast also uses your Totem spell.</p></details>
+      <details class="controls-help"><summary>How to play &amp; controls</summary><p>Spend gold to deploy warriors. They advance and fight on their own. Cast their abilities when ready, and raze the keep before your Totem falls.</p><dl><dt>1–5</dt><dd>Deploy a warrior</dd><dt>Q / W / E / A / S</dt><dd>Cast a slot's ability</dd><dt>F</dt><dd>Cast any ready ability</dd><dt>R</dt><dd>Call your Totem spell</dd><dt>T</dt><dd>Upgrade Totem (+income, HP, bolt)</dd><dt>G</dt><dd>Toggle Rally / Advance stance</dd><dt>C</dt><dd>Toggle Auto-cast abilities</dd><dt>X</dt><dd>Switch 1× / 2× / 3× speed</dd><dt>F11</dt><dd>Toggle fullscreen</dd><dt>Space / Esc</dt><dd>Pause or resume</dd><dt>Tab</dt><dd>Move between controls</dd></dl><p>On touch screens, use the portraits, Cast buttons, and Totem button. Auto-cast also uses your Totem spell.</p></details>
       <div class="ach-list"></div>
       <div class="save-transfer">
         <button class="molten export-save">Export save</button>
         <button class="molten import-save">Import save</button>
         <input type="file" class="import-file" accept=".json,application/json" hidden>
       </div>
+      <button class="molten toggle-fullscreen">Enter fullscreen (F11)</button>
       <button class="molten replay-intro">Replay the story</button>
       <button class="molten replay-tutorial">Replay the tutorial</button>
       <button class="molten reset">Erase all progress</button>

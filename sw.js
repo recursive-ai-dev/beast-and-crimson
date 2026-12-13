@@ -1,7 +1,7 @@
 /* Offline cache for hosted web builds (ignored on file:// and desktop shells). */
 "use strict";
 
-const CACHE_NAME = "beast-and-crimson-v0.11.4";
+const CACHE_NAME = "beast-and-crimson-v0.11.5";
 const cachingAudio = new Set();
 
 async function rangeResponse(req, cached) {
@@ -75,9 +75,29 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "WARM_OFFLINE" || !Array.isArray(event.data.urls)) return;
+  const urls = event.data.urls.filter(u => typeof u === "string");
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    const pending = [];
+    for (const rel of urls) {
+      try {
+        const url = new URL(rel, self.location.href);
+        if (url.origin !== self.location.origin) continue;
+        if (!(await cache.match(url.href))) pending.push(url.href);
+      } catch {}
+    }
+    for (let i = 0; i < pending.length; i += 4) {
+      await Promise.all(pending.slice(i, i + 4).map(href => cacheFullAsset(href)));
+    }
+  })());
+});
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== "GET" || url.origin !== self.location.origin) return;
   if (req.headers.has("range")) {
     event.respondWith(
       caches.match(req.url).then((cached) => {
@@ -85,6 +105,19 @@ self.addEventListener("fetch", (event) => {
         event.waitUntil(cacheFullAsset(req.url));
         return fetch(req);
       })
+    );
+    return;
+  }
+  // Network-first for HTML navigation so hosted updates appear immediately while staying offline-capable.
+  if (req.mode === "navigate" || url.pathname.endsWith("/") || url.pathname.endsWith("/index.html")) {
+    event.respondWith(
+      fetch(req).then((res) => {
+        if (res && res.status === 200 && res.type === "basic") {
+          const copy = res.clone();
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(req, copy)));
+        }
+        return res;
+      }).catch(() => caches.match(req).then((cached) => cached || caches.match("./index.html")))
     );
     return;
   }
