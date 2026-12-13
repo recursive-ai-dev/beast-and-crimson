@@ -1,0 +1,14 @@
+Beast and Crimson - v0.11.7 Devlog
+
+Date: 2026-12-13
+
+---
+
+Bundled Narrator Voice
+
+- The six intro narration lines and three tribe introductions now ship as pre-rendered MP3 clips (assets/voice/narrator-*.mp3, ~0.5 MB total) instead of relying on each player's operating-system speechSynthesis voice.
+- Clips were generated locally with Piper TTS (en_GB-alan-medium voice, slowed delivery) via the new tools/build_narration.py, then silence-trimmed and loudness-normalized with ffmpeg to match the warrior battle-cry clips.
+- BC.NARRATION_CLIPS is now populated; any future narrated line without a registered clip still falls back to browser TTS, and validateData() reports narrated lines with no clip so the omission is caught by tests.
+- The offline service worker pre-caches the narration clips alongside the soundtracks.
+
+Available on itch.io (Web HTML5 + Linux AppImage) and GitHub Releases (.AppImage, .deb, .rpm).

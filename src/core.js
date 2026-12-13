@@ -1097,7 +1097,19 @@
   }
   // Tribe & intro narration: plays pre-recorded MP3 clips from NARRATION_CLIPS when registered,
   // falling back automatically to browser speechSynthesis when unavailable or on error.
-  const NARRATION_CLIPS = {};
+  // Bundled narrator clips (regenerate with tools/build_narration.py); lines
+  // without a registered clip fall back to speechSynthesis in narrate() below.
+  const NARRATION_CLIPS = {
+    "intro:0": "assets/voice/narrator-intro-0.mp3",
+    "intro:1": "assets/voice/narrator-intro-1.mp3",
+    "intro:2": "assets/voice/narrator-intro-2.mp3",
+    "intro:3": "assets/voice/narrator-intro-3.mp3",
+    "intro:4": "assets/voice/narrator-intro-4.mp3",
+    "intro:5": "assets/voice/narrator-intro-5.mp3",
+    "tribe:offense": "assets/voice/narrator-tribe-offense.mp3",
+    "tribe:defense": "assets/voice/narrator-tribe-defense.mp3",
+    "tribe:greed": "assets/voice/narrator-tribe-greed.mp3",
+  };
   let utterance = null, narrationAudio = null, pendingVoice = null, narrateWatchdog = null;
   function cancelNarration() {
     utterance = null;
@@ -1196,6 +1208,12 @@
       if (s.midBoss && !Object.hasOwn(BC.ENEMIES, s.midBoss)) errs.push(`Stage ${i} unknown midBoss ${s.midBoss}`);
       if (s.boss && !Object.hasOwn(BC.ENEMIES, s.boss)) errs.push(`Stage ${i} unknown boss ${s.boss}`);
     });
+    (BC.INTRO || []).forEach((b, i) => {
+      if (b.voice && !NARRATION_CLIPS[`intro:${i}`]) errs.push(`Intro beat ${i} has narration but no registered clip`);
+    });
+    for (const id of Object.keys(BC.TRIBES)) {
+      if (!NARRATION_CLIPS[`tribe:${id}`]) errs.push(`Tribe ${id} missing narration clip`);
+    }
     return errs;
   }
 

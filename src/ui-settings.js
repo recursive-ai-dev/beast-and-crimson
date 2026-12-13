@@ -137,7 +137,7 @@
       navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then((reg) => {
         const sw = reg.active || navigator.serviceWorker.controller;
         if (!sw || !window.BC_ASSETS) return;
-        const urls = ["assets/music/bc_menu_music.mp3", "assets/music/bc_battle_music.mp3"];
+        const urls = ["assets/music/bc_menu_music.mp3", "assets/music/bc_battle_music.mp3", ...Object.values(BC.NARRATION_CLIPS || {})];
         for (let i = 1; i <= BC.STAGES.length; i++) urls.push(`assets/art/stage-${String(i).padStart(2, "0")}.png`);
         for (const group of ["units", "bases", "enemies", "tiles", "keeps", "props", "artifacts"]) {
           for (const v of Object.values(window.BC_ASSETS[group] || {})) if (v?.src) urls.push("assets/" + v.src);

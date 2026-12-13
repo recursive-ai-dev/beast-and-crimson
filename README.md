@@ -69,8 +69,10 @@ saved **Master volume**, **Music**, **Sound effects**, **Unit voices**, and **Am
 sliders; **Sound enabled** mutes everything, including narration. Set Music to 0 to keep
 effects without music. The default mix is 80% master, 55% music, 80% effects, 85% unit
 voices, and 40% ambience. Unit voices are lazy-cached and routed through a dedicated
-peak-limited Web Audio bus, and narration supports optional pre-recorded MP3 clips via
-`BC.NARRATION_CLIPS` with automatic `speechSynthesis` fallback. Music stays at normal
+peak-limited Web Audio bus. Narration (intro beats and tribe introductions) ships as
+bundled MP3 clips in `assets/voice/narrator-*.mp3`, pre-rendered with Piper TTS
+(`tools/build_narration.py`), registered in `BC.NARRATION_CLIPS` with automatic
+`speechSynthesis` fallback for any line without a clip. Music stays at normal
 speed during 2× and 3× battles.
 
 The menu track continues through Campaign, Ledger, Warband, and results. Entering
@@ -138,6 +140,7 @@ src/ui-*.js         per-screen UI modules (intro, menu, campaign, warband, battl
 tools/              sim.js, balance.cjs, headless.cjs, check_battle.cjs, check_lifecycle.cjs,
                     check_intro_timeline.cjs, check_browser.cjs, check_clarity.cjs, check_audio.cjs,
                     check_flows.cjs, build_woff.cjs, optimize_art.py, build_inline_sprites.py,
+                    build_narration.py,
                     build_release.sh, build_itch.sh, push_itch.sh
 ```
 

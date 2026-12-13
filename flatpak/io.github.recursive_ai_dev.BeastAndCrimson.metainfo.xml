@@ -64,6 +64,11 @@
   </content_rating>
 
   <releases>
+    <release version="0.11.7" date="2026-12-13">
+      <description>
+        <p>Narration now ships as bundled MP3 clips: the six intro beats and three tribe introductions are pre-rendered with Piper TTS (en_GB-alan-medium, tools/build_narration.py) into assets/voice/, loudness-normalized to match the warrior voice clips, and pre-cached for offline play. Every player hears the same narrator instead of their operating system's speechSynthesis voice; lines without a clip still fall back to browser TTS, and validateData now fails if a narrated line has no registered clip.</p>
+      </description>
+    </release>
     <release version="0.11.6" date="2026-12-13">
       <description>
         <p>Fixed the Warband Runic Burn preview shifting the burns list on hover (which could flicker and made the burn buttons hard to click): the preview now reserves its height so the list never moves under the pointer. Also fixed the v0.11.5 browser CI failure this caused.</p>
